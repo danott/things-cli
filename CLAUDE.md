@@ -15,6 +15,8 @@ The binary requires macOS — it reads the Things 3 SQLite database and uses `os
 
 CGO is required (`CGO_ENABLED=1`) because of the `mattn/go-sqlite3` dependency.
 
+Some files aren't gofmt-clean. Run `gofmt -w` only on the files you change, so commits don't pick up unrelated formatting.
+
 ## Architecture
 
 Three write/read paths, chosen deliberately:
@@ -24,6 +26,8 @@ Three write/read paths, chosen deliberately:
 - **SQLite** (read-only, `~7ms`): all reads. Never written to. The database lives in `~/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac`. Built in `internal/things/db.go`.
 
 **Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Managed in `internal/things/auth.go`.
+
+**Timestamps:** `creationDate`, `userModificationDate`, `stopDate` and `TMSettings.manualLogDate` are Unix seconds, not Core Data's 2001-based seconds (`unixToTime` in `db.go`). `startDate` and `deadline` use Things' packed date encoding (`decodeThingsDate`). To check a query against real data, open the database read-only: `sqlite3 -readonly "file:$DB?mode=ro"`.
 
 ## Package layout
 
@@ -76,6 +80,10 @@ Key details:
 - Use `--file` instead of `--data` when titles contain backticks or special characters
 - Use `--dry-run` to preview the URL without executing
 - The `things json` command auto-injects the auth token
+
+## Logbook Markdown
+
+`things logbook --md` (`internal/output/logbook_markdown.go`) writes the same Markdown as the Logbook app for Apple Reminders (`~/Developer/Logbook`), whose importer reads it back. Its rules are in the file's doc comment and both READMEs. Change Logbook's `MarkdownExporter`, `MarkdownImporter` and this file together, and keep the tests in `logbook_markdown_test.go` in step with Logbook's `Tests/main.swift`.
 
 ## Testing
 
