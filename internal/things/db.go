@@ -3,6 +3,7 @@ package things
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,22 +75,22 @@ func encodeThingsDate(t time.Time) int64 {
 	return (int64(t.Year()) << 16) + (int64(t.Month()) << 12) + (int64(t.Day()) << 7)
 }
 
-func cocoaToTime(ts float64) time.Time {
-	// Core Data timestamps: seconds since 2001-01-01 00:00:00 UTC
-	epoch := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
-	return epoch.Add(time.Duration(ts * float64(time.Second)))
+// Things stores timestamps (creationDate, userModificationDate, stopDate,
+// manualLogDate) as Unix seconds, despite Core Data's usual 2001 epoch.
+func unixToTime(ts float64) time.Time {
+	sec, frac := math.Modf(ts)
+	return time.Unix(int64(sec), int64(frac*float64(time.Second)))
 }
 
-func timeToCocoa(t time.Time) float64 {
-	epoch := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
-	return t.Sub(epoch).Seconds()
+func timeToUnix(t time.Time) float64 {
+	return float64(t.UnixNano()) / float64(time.Second)
 }
 
 func optionalTime(ts *float64) *time.Time {
 	if ts == nil {
 		return nil
 	}
-	t := cocoaToTime(*ts)
+	t := unixToTime(*ts)
 	return &t
 }
 
@@ -178,7 +179,7 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 		t.CreationDate = optionalTime(creationDate)
 		t.ModificationDate = optionalTime(modDate)
 		if stopDate != nil {
-			st := cocoaToTime(*stopDate)
+			st := unixToTime(*stopDate)
 			if t.Status == StatusCompleted {
 				t.CompletionDate = &st
 			} else if t.Status == StatusCanceled {
@@ -466,11 +467,11 @@ func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 
 	if opts.Since != nil {
 		baseQuery += " AND t.stopDate >= ?"
-		args = append(args, timeToCocoa(*opts.Since))
+		args = append(args, timeToUnix(*opts.Since))
 	}
 	if opts.Until != nil {
 		baseQuery += " AND t.stopDate <= ?"
-		args = append(args, timeToCocoa(*opts.Until))
+		args = append(args, timeToUnix(*opts.Until))
 	}
 
 	baseQuery += " GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT ? OFFSET ?"
