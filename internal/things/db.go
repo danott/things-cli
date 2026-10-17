@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -455,34 +456,167 @@ func (d *DB) GetTodo(titleOrID string) (*Todo, error) {
 	return todo, nil
 }
 
-// ListLogbook returns completed/canceled todos with pagination and date filtering.
+// ListLogbook returns completed/canceled todos with pagination and date
+// filtering, newest first. With opts.IncludeProjects it also returns finished
+// projects and fills in checklist items.
 func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 	limit := opts.Limit
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 50
 	}
 
-	baseQuery := todosQuery + " AND t.status IN (2, 3)"
+	var filter string
 	var args []interface{}
-
 	if opts.Since != nil {
-		baseQuery += " AND t.stopDate >= ?"
+		filter += " AND t.stopDate >= ?"
 		args = append(args, timeToUnix(*opts.Since))
 	}
 	if opts.Until != nil {
-		baseQuery += " AND t.stopDate <= ?"
+		filter += " AND t.stopDate <= ?"
 		args = append(args, timeToUnix(*opts.Until))
 	}
 
-	baseQuery += " GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT ? OFFSET ?"
-	args = append(args, limit, opts.Offset)
+	if !opts.IncludeProjects {
+		query := todosQuery + " AND t.status IN (2, 3)" + filter +
+			" GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT ? OFFSET ?"
+		rows, err := d.db.Query(query, append(args, limit, opts.Offset)...)
+		if err != nil {
+			return nil, fmt.Errorf("query logbook: %w", err)
+		}
+		defer rows.Close()
+		return d.scanTodos(rows)
+	}
 
-	rows, err := d.db.Query(baseQuery, args...)
+	rows, err := d.db.Query(todosQuery+" AND t.status IN (2, 3)"+filter+" GROUP BY t.uuid", args...)
 	if err != nil {
 		return nil, fmt.Errorf("query logbook: %w", err)
 	}
+	todos, err := d.scanTodos(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+
+	checklists, err := d.checklistItemsByTask()
+	if err != nil {
+		return nil, err
+	}
+	for i := range todos {
+		todos[i].ChecklistItems = checklists[todos[i].ID]
+	}
+
+	projects, err := d.listFinishedProjects(filter, args)
+	if err != nil {
+		return nil, err
+	}
+	todos = append(todos, projects...)
+
+	sort.SliceStable(todos, func(i, j int) bool {
+		return stopTime(todos[i]).After(stopTime(todos[j]))
+	})
+
+	if opts.Offset >= len(todos) {
+		return nil, nil
+	}
+	todos = todos[opts.Offset:]
+	if limit > 0 && limit < len(todos) {
+		todos = todos[:limit]
+	}
+	return todos, nil
+}
+
+// listFinishedProjects returns completed and canceled projects as Todos, so
+// they can sit in the logbook beside the todos.
+func (d *DB) listFinishedProjects(filter string, args []interface{}) ([]Todo, error) {
+	rows, err := d.db.Query(`
+		SELECT t.uuid, COALESCE(t.title, ''), t.status, COALESCE(t.notes, ''),
+		       t.creationDate, t.stopDate, a.title, a.uuid,
+		       GROUP_CONCAT(tag.title)
+		FROM TMTask t
+		LEFT JOIN TMArea a ON t.area = a.uuid
+		LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
+		LEFT JOIN TMTag tag ON tt.tags = tag.uuid
+		WHERE t.type = 1 AND t.trashed = 0 AND t.status IN (2, 3)`+filter+`
+		GROUP BY t.uuid`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query finished projects: %w", err)
+	}
 	defer rows.Close()
-	return d.scanTodos(rows)
+
+	var projects []Todo
+	for rows.Next() {
+		var (
+			t                Todo
+			status           int
+			creationDate     *float64
+			stopDate         *float64
+			areaName, areaID *string
+			tags             *string
+		)
+		if err := rows.Scan(&t.ID, &t.Name, &status, &t.Notes, &creationDate, &stopDate,
+			&areaName, &areaID, &tags); err != nil {
+			return nil, fmt.Errorf("scan project: %w", err)
+		}
+		t.IsProject = true
+		t.Status = dbStatusToStatus(status)
+		t.CreationDate = optionalTime(creationDate)
+		if stopDate != nil {
+			st := unixToTime(*stopDate)
+			if t.Status == StatusCompleted {
+				t.CompletionDate = &st
+			} else {
+				t.CancellationDate = &st
+			}
+		}
+		if areaName != nil {
+			t.AreaName = *areaName
+		}
+		if areaID != nil {
+			t.AreaID = *areaID
+		}
+		if tags != nil {
+			t.TagNames = *tags
+		}
+		projects = append(projects, t)
+	}
+	return projects, rows.Err()
+}
+
+// checklistItemsByTask loads every checklist item at once, keyed by todo.
+func (d *DB) checklistItemsByTask() (map[string][]ChecklistItem, error) {
+	rows, err := d.db.Query(`
+		SELECT task, uuid, COALESCE(title, ''), status
+		FROM TMChecklistItem
+		ORDER BY task, "index"
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("query checklist items: %w", err)
+	}
+	defer rows.Close()
+
+	items := map[string][]ChecklistItem{}
+	for rows.Next() {
+		var task string
+		var item ChecklistItem
+		var status int
+		if err := rows.Scan(&task, &item.ID, &item.Name, &status); err != nil {
+			return nil, err
+		}
+		item.Status = dbStatusToStatus(status)
+		items[task] = append(items[task], item)
+	}
+	return items, rows.Err()
+}
+
+// stopTime is when a finished todo or project was completed or canceled.
+func stopTime(t Todo) time.Time {
+	if t.CompletionDate != nil {
+		return *t.CompletionDate
+	}
+	if t.CancellationDate != nil {
+		return *t.CancellationDate
+	}
+	return time.Time{}
 }
 
 // ListProjects returns all open projects.

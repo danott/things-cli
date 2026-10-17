@@ -22,6 +22,7 @@ func newViewCmd(name string) *cobra.Command {
 	// View-specific flags
 	var flagMorning, flagEvening bool
 	var flagLimit, flagOffset int
+	var flagAll bool
 	var flagSince, flagUntil string
 
 	cmd := &cobra.Command{
@@ -70,6 +71,12 @@ func newViewCmd(name string) *cobra.Command {
 				if parseErr != nil {
 					return parseErr
 				}
+				if flagAll {
+					opts.Limit = -1
+				}
+				// Markdown is Logbook's export format, which carries
+				// finished projects and checklists too.
+				opts.IncludeProjects = flagMarkdown && !flagJSON
 				todos, err = db.ListLogbook(opts)
 			case name == "today" && flagMorning:
 				todos, err = db.ListTodos("today-morning")
@@ -85,6 +92,10 @@ func newViewCmd(name string) *cobra.Command {
 
 			if flagJSON {
 				return output.PrintTodosJSON(os.Stdout, todos)
+			}
+			if flagMarkdown && name == "logbook" {
+				output.PrintLogbookMarkdown(os.Stdout, todos)
+				return nil
 			}
 			if flagMarkdown {
 				output.PrintTodosMarkdown(os.Stdout, todos)
@@ -112,6 +123,7 @@ func newViewCmd(name string) *cobra.Command {
 	if name == "logbook" {
 		cmd.Flags().IntVar(&flagLimit, "limit", 0, "max results (default: 50)")
 		cmd.Flags().IntVar(&flagOffset, "offset", 0, "skip first N results")
+		cmd.Flags().BoolVar(&flagAll, "all", false, "every result, ignoring --limit")
 		cmd.Flags().StringVar(&flagSince, "since", "", "filter by completion date >= YYYY-MM-DD")
 		cmd.Flags().StringVar(&flagUntil, "until", "", "filter by completion date <= YYYY-MM-DD")
 	}

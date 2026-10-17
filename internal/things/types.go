@@ -35,14 +35,20 @@ type Todo struct {
 	HeadingID        string          `json:"headingID,omitempty"`
 	HeadingName      string          `json:"headingName,omitempty"`
 	ChecklistItems   []ChecklistItem `json:"checklistItems,omitempty"`
+	// IsProject marks a completed or canceled project in a logbook that
+	// includes projects (LogbookOptions.IncludeProjects).
+	IsProject bool `json:"isProject,omitempty"`
 }
 
 // LogbookOptions controls filtering and pagination for logbook queries.
 type LogbookOptions struct {
-	Limit  int
+	Limit  int // 0 means 50; negative means no limit
 	Offset int
 	Since  *time.Time
 	Until  *time.Time
+	// IncludeProjects adds completed and canceled projects, as Things'
+	// Logbook shows them, and loads every todo's checklist items.
+	IncludeProjects bool
 }
 
 type Project struct {

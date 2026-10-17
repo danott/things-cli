@@ -77,7 +77,43 @@ things logbook --offset 40
 things logbook --since 2026-01-01
 things logbook --until 2026-03-01
 things logbook --since 2026-01-01 --until 2026-03-31
+things logbook --all
 ```
+
+### Logbook as Markdown
+
+`things logbook --md` writes the logbook in the same Markdown that Logbook, the Apple Reminders companion app, exports, so a Things history and a Reminders history can live side by side and be imported later. It includes finished projects and checklists, which the other formats leave out.
+
+```bash
+things logbook --md --all > "Things Logbook.md"
+```
+
+```markdown
+# Logbook
+
+## 2024-05-02
+
+- [x] Buy tile #Errand #Read-later #kitchen-remodel
+
+- [x] Kitchen Remodel
+
+  The whole thing.
+
+  See <https://example.com/plan>.
+
+## 2024-04-28
+
+- [-] Archive \#team-channel
+
+  - [x] Export history
+  - [ ] Tell the team
+```
+
+- Each day is a `## YYYY-MM-DD` heading in local time, newest first.
+- Completed items are `- [x]`. Canceled ones are `- [-]`.
+- Tags follow the title as hashtags, with spaces turned into hyphens. A todo's project comes last, as a lowercase, hyphenated hashtag. Headings within projects are left out.
+- A `#` that starts a word in a title is escaped as `\#`, so it isn't read back as a tag.
+- Notes and checklists are indented paragraphs inside their item. Bare `scheme://` links are wrapped in `<…>` so any Markdown app can open them.
 
 ## Todos
 
