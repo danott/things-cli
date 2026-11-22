@@ -772,6 +772,23 @@ func (d *DB) SearchTodos(query string) ([]Todo, error) {
 	return d.scanTodos(rows)
 }
 
+// NewestTodoTitled returns the most recently created todo with exactly this
+// title, created at or after since, or nil when there is none. It finds a todo
+// just added through the URL scheme, which can't report the new ID.
+func (d *DB) NewestTodoTitled(title string, since time.Time) (*Todo, error) {
+	q := todosQuery + " AND t.title = ? AND t.creationDate >= ? GROUP BY t.uuid ORDER BY t.creationDate DESC LIMIT 1"
+	rows, err := d.db.Query(q, title, timeToUnix(since))
+	if err != nil {
+		return nil, fmt.Errorf("find new todo: %w", err)
+	}
+	defer rows.Close()
+	todos, err := d.scanTodos(rows)
+	if err != nil || len(todos) == 0 {
+		return nil, err
+	}
+	return &todos[0], nil
+}
+
 // ListTags returns all tags.
 func (d *DB) ListTags() ([]Tag, error) {
 	rows, err := d.db.Query(`

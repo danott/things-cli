@@ -216,6 +216,9 @@ func ChecklistItemsString(items []ParsedChecklistItem) string {
 // update, including all metadata fields and checklist items with per-item
 // completion state. Use this instead of the URL scheme update when checklist
 // completion state must be preserved.
+//
+// The document is the whole todo: notes, tags and checklist items are always
+// sent, so leaving one empty clears it rather than keeping the old value.
 func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedChecklistItem) (string, error) {
 	type checklistItemAttrs struct {
 		Title     string `json:"title"`
@@ -227,17 +230,17 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 	}
 	type todoAttrs struct {
 		Title          string             `json:"title,omitempty"`
-		Notes          string             `json:"notes,omitempty"`
+		Notes          string             `json:"notes"`
 		When           string             `json:"when,omitempty"`
 		Deadline       string             `json:"deadline,omitempty"`
-		Tags           []string           `json:"tags,omitempty"`
+		Tags           []string           `json:"tags"`
 		List           string             `json:"list,omitempty"`
 		ListID         string             `json:"list-id,omitempty"`
 		Heading        string             `json:"heading,omitempty"`
 		HeadingID      string             `json:"heading-id,omitempty"`
-		Completed      *bool `json:"completed,omitempty"`
-		Canceled       *bool `json:"canceled,omitempty"`
-		ChecklistItems []checklistItemObj `json:"checklist-items,omitempty"`
+		Completed      *bool              `json:"completed,omitempty"`
+		Canceled       *bool              `json:"canceled,omitempty"`
+		ChecklistItems []checklistItemObj `json:"checklist-items"`
 	}
 	type todoObj struct {
 		Type       string    `json:"type"`
@@ -255,6 +258,9 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 		ListID:    opts.ListID,
 		Heading:   opts.Heading,
 		HeadingID: opts.HeadingID,
+		// Empty, not nil, so they marshal as [] and clear the todo's.
+		Tags:           []string{},
+		ChecklistItems: []checklistItemObj{},
 	}
 	if opts.Status != nil {
 		t, f := true, false
@@ -282,9 +288,9 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 	}
 
 	payload, err := json.Marshal([]todoObj{{
-		Type:      "to-do",
-		Operation: "update",
-		ID:        id,
+		Type:       "to-do",
+		Operation:  "update",
+		ID:         id,
 		Attributes: attrs,
 	}})
 	if err != nil {

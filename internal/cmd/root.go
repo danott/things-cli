@@ -30,9 +30,9 @@ func NewRootCmd(version string) *cobra.Command {
 	cobra.EnableCommandSorting = false
 
 	cmd := &cobra.Command{
-		Use:   "things",
-		Short: "CLI for Things 3",
-		Long:  "A command-line interface for Cultured Code's Things 3 task manager.",
+		Use:           "things",
+		Short:         "CLI for Things 3",
+		Long:          "A command-line interface for Cultured Code's Things 3 task manager.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,6 +69,7 @@ func NewRootCmd(version string) *cobra.Command {
 	addCmd(newTagCmd(), "manage")
 	addCmd(newJSONCmd(), "manage")
 	addCmd(newAuthCmd(), "manage")
+	addCmd(newMCPCmd(version), "manage")
 	addCmd(newVersionCmd(version), "manage")
 
 	return cmd
