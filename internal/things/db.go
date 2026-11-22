@@ -141,7 +141,7 @@ func dbStatusToStatus(s int) Status {
 	}
 }
 
-const todosQuery = `
+const todosSelect = `
 SELECT t.uuid, t.title, t.status, t.notes,
        t.startDate, t.deadline, t.creationDate, t.userModificationDate, t.stopDate,
        t.todayIndex, t.startBucket,
@@ -156,8 +156,16 @@ LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
 LEFT JOIN TMTag tag ON tt.tags = tag.uuid
 LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
 LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
-WHERE t.type = 0 AND t.trashed = 0
 `
+
+// todoInTrash is true when a todo is in the Trash. Things sets `trashed`
+// only on the item that was deleted, so todos inside a trashed project, or
+// under a trashed heading, keep trashed = 0 themselves.
+const todoInTrash = `(t.trashed = 1 OR COALESCE(p.trashed, 0) = 1 OR COALESCE(h.trashed, 0) = 1 OR COALESCE(hp.trashed, 0) = 1)`
+
+// todosQuery selects todos that aren't in the Trash; callers append
+// further AND conditions and a GROUP BY.
+const todosQuery = todosSelect + "WHERE t.type = 0 AND NOT " + todoInTrash + "\n"
 
 func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 	var todos []Todo
@@ -272,21 +280,10 @@ func (d *DB) ListTodos(view string) ([]Todo, error) {
 	case "logbook":
 		query = todosQuery + " AND t.status IN (2, 3) GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT 50"
 	case "trash":
-		query = `SELECT t.uuid, t.title, t.status, t.notes,
-			t.startDate, t.deadline, t.creationDate, t.userModificationDate, t.stopDate,
-			t.todayIndex, t.startBucket,
-			COALESCE(p.title, hp.title), COALESCE(p.uuid, hp.uuid),
-			a.title, a.uuid, GROUP_CONCAT(tag.title),
-			h.title, h.uuid
-			FROM TMTask t
-			LEFT JOIN TMTask p ON t.project = p.uuid
-			LEFT JOIN TMArea a ON t.area = a.uuid
-			LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
-			LEFT JOIN TMTag tag ON tt.tags = tag.uuid
-			LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
-			LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
-			WHERE t.type = 0 AND t.trashed = 1
-			GROUP BY t.uuid ORDER BY t.userModificationDate DESC LIMIT 50`
+		// Only todos deleted themselves, as Things' Trash lists them: todos
+		// in a trashed project stay inside it there.
+		query = todosSelect + "WHERE t.type = 0 AND t.trashed = 1" +
+			" GROUP BY t.uuid ORDER BY t.userModificationDate DESC LIMIT 50"
 	case "tomorrow":
 		tomorrow := encodeThingsDate(time.Now().AddDate(0, 0, 1))
 		query = todosQuery + " AND t.status = 0 AND t.startDate = ? GROUP BY t.uuid ORDER BY t.\"index\""

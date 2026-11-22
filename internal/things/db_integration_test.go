@@ -183,6 +183,51 @@ func TestTrashMatchesGUI(t *testing.T) {
 	t.Logf("trash: %d DB items (limit 50) out of %d JXA items", len(dbTodos), len(jxaIDs))
 }
 
+// TestViewsSkipTodosInTrashedContainers checks that todos inside a trashed
+// project or heading, which keep trashed = 0 themselves, stay out of every
+// view, as they do in the Things GUI.
+func TestViewsSkipTodosInTrashedContainers(t *testing.T) {
+	db, err := OpenDB()
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	rows, err := db.db.Query(`SELECT t.uuid FROM TMTask t
+		LEFT JOIN TMTask p ON t.project = p.uuid
+		LEFT JOIN TMTask h ON t.heading = h.uuid
+		LEFT JOIN TMTask hp ON h.project = hp.uuid
+		WHERE t.type = 0 AND t.trashed = 0
+		  AND (p.trashed = 1 OR h.trashed = 1 OR hp.trashed = 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		hidden[id] = true
+	}
+	rows.Close()
+	if len(hidden) == 0 {
+		t.Skip("no todos inside a trashed project or heading")
+	}
+
+	for _, view := range []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash"} {
+		todos, err := db.ListTodos(view)
+		if err != nil {
+			t.Fatalf("%s: %v", view, err)
+		}
+		for _, todo := range todos {
+			if hidden[todo.ID] {
+				t.Errorf("%s lists %q (%s), which is inside a trashed project or heading", view, todo.Name, todo.ID)
+			}
+		}
+	}
+}
+
 func TestTomorrowStructure(t *testing.T) {
 	// JXA has no "Tomorrow" named list; verify DB results structurally.
 	db, err := OpenDB()
