@@ -371,6 +371,48 @@ args = ["--verbose"]
 | `input` | no | What to pass: `json` (default), `markdown`, or `id` |
 | `input_mode` | no | How to pass it: `stdin` (default) or `arg` (prepended to `args`) |
 
+## MCP server
+
+`things mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so Claude Code, Claude Desktop and other MCP clients can work with Things. It reads from the database and writes through the URL scheme, so writes need the auth token. Every write waits until Things has applied it, then answers with the todo as it now is. Nothing it offers deletes a todo.
+
+| Tool | Does |
+|---|---|
+| `list_projects` / `list_areas` | Open projects; areas |
+| `list_todos(project \| area \| view, tag?, include_completed?)` | Todo summaries in Things' order; `tag` alone lists every todo with that tag |
+| `get_todo(id)` | One todo as a Markdown document, as `todo show --md` prints it |
+| `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
+| `append_note(id, text)` | Adds to the end of the notes, after a blank line |
+| `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
+| `complete_todo(id)` | Ticks it off |
+
+Install the binary somewhere stable, then register it:
+
+```bash
+go build -o ~/go/bin/things .
+```
+
+```bash
+claude mcp add --scope user things -- ~/go/bin/things mcp
+```
+
+For Claude Desktop, add it to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "things": { "command": "/Users/you/go/bin/things", "args": ["mcp"] } } }
+```
+
+The app that starts the server needs access to Things' data: allow it under **System Settings › Privacy & Security › Files & Folders**.
+
+### The work-things-project skill
+
+`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. Link it into Claude Code:
+
+```bash
+ln -s ~/Developer/things-cli/skills/work-things-project ~/.claude/skills/work-things-project
+```
+
+Then, in any repo: `/loop work the Things project <name>`.
+
 ## Version
 
 ```bash

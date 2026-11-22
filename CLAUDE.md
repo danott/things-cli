@@ -34,6 +34,8 @@ Three write/read paths, chosen deliberately:
 - `internal/cmd/` — Cobra command tree. One file per subcommand. `root.go` wires everything together.
 - `internal/things/` — Core domain: DB reads, URL scheme builder, JXA runner, auth, types, markdown parsing.
 - `internal/output/` — Shared formatting (plain text vs JSON).
+- `internal/mcpserver/` — MCP server behind `things mcp` (stdio). Reads from the DB, writes through the URL scheme, and waits for each write to appear in the DB before answering. Tests use a fake Store that applies the opened URLs.
+- `skills/work-things-project/` — Claude Code skill that drives the MCP tools; linked from `~/.claude/skills/`. Keep its tool names in step with the server.
 - `internal/tui/` — Bubbletea TUI (sidebar, todo list, detail view).
 
 ## Using the CLI to manage Things
