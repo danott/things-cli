@@ -2,7 +2,9 @@ package things
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -60,6 +62,17 @@ func FindDBPath() (string, error) {
 	oldPath := filepath.Join(containerDir, "Things Database.thingsdatabase", "main.sqlite")
 	if _, err := os.Stat(oldPath); err == nil {
 		return oldPath, nil
+	}
+
+	// Glob swallows I/O errors, so check whether macOS's privacy protection
+	// is blocking the container before reporting it missing. Opening the
+	// directory without reading it is cheap.
+	if f, err := os.Open(containerDir); err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return "", fmt.Errorf("macOS denied access to %s: allow the app running things to access data from other apps (System Settings → Privacy & Security → Files & Folders), then restart it", containerDir)
+		}
+	} else {
+		f.Close()
 	}
 	return "", fmt.Errorf("Things database not found in %s", containerDir)
 }
@@ -261,12 +274,17 @@ func (d *DB) ListTodos(view string) ([]Todo, error) {
 	case "trash":
 		query = `SELECT t.uuid, t.title, t.status, t.notes,
 			t.startDate, t.deadline, t.creationDate, t.userModificationDate, t.stopDate,
-			t.todayIndex, t.startBucket, p.title, p.uuid, a.title, a.uuid, GROUP_CONCAT(tag.title)
+			t.todayIndex, t.startBucket,
+			COALESCE(p.title, hp.title), COALESCE(p.uuid, hp.uuid),
+			a.title, a.uuid, GROUP_CONCAT(tag.title),
+			h.title, h.uuid
 			FROM TMTask t
 			LEFT JOIN TMTask p ON t.project = p.uuid
 			LEFT JOIN TMArea a ON t.area = a.uuid
 			LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
 			LEFT JOIN TMTag tag ON tt.tags = tag.uuid
+			LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
+			LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
 			WHERE t.type = 0 AND t.trashed = 1
 			GROUP BY t.uuid ORDER BY t.userModificationDate DESC LIMIT 50`
 	case "tomorrow":

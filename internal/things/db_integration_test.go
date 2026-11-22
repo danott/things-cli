@@ -108,9 +108,17 @@ func TestProjectListMatchesGUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("jxa projects: %v", err)
 	}
-	var jxaProjects []Project
-	if err := json.Unmarshal(jxaRaw, &jxaProjects); err != nil {
+	var allJXAProjects []Project
+	if err := json.Unmarshal(jxaRaw, &allJXAProjects); err != nil {
 		t.Fatalf("parse jxa projects: %v", err)
+	}
+	// JXA also returns projects completed or canceled since the last log;
+	// ListProjects returns open projects only.
+	var jxaProjects []Project
+	for _, p := range allJXAProjects {
+		if p.Status == StatusOpen {
+			jxaProjects = append(jxaProjects, p)
+		}
 	}
 
 	db, err := OpenDB()
