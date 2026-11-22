@@ -366,6 +366,8 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 	if strings.TrimSpace(title) == "" {
 		return nil, nil, errors.New("the document needs a title: a line starting with \"# \"")
 	}
+	// An unedited when, list or heading would still reschedule or move it.
+	things.OmitUnchangedTodoFields(&opts, current)
 	payload, err := things.BuildTodoUpdateJSON(current.ID, opts, checklist)
 	if err != nil {
 		return nil, nil, err

@@ -42,6 +42,7 @@ func newTodoUpdateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				things.OmitUnchangedTodoFields(&editedOpts, todo)
 
 				payload, err := things.BuildTodoUpdateJSON(args[0], editedOpts, checklist)
 				if err != nil {

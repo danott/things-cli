@@ -108,20 +108,20 @@ func RunSingle(db *things.DB, todoID, authToken string, actions []config.Action)
 	ti.CharLimit = 256
 
 	m := model{
-		view:         "",
-		title:        todo.Name,
-		loader:       loader,
-		db:           db,
-		items:        []things.Todo{*todo},
-		addInput:     ti,
-		authToken:    authToken,
-		actions:      actions,
-		height:       24,
+		view:           "",
+		title:          todo.Name,
+		loader:         loader,
+		db:             db,
+		items:          []things.Todo{*todo},
+		addInput:       ti,
+		authToken:      authToken,
+		actions:        actions,
+		height:         24,
 		detailOpen:     true,
 		detailMarkdown: things.TodoToMarkdown(todo),
 		detailLines:    wrapDetailContent(things.TodoToMarkdown(todo), 0),
 		detailOffset:   0,
-		singleMode:   true,
+		singleMode:     true,
 	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
@@ -736,12 +736,10 @@ func (m *model) applyEdit(todoID, tempPath string) error {
 		return err
 	}
 
-	// Don't send `when` if it hasn't changed — Things treats any explicit `when`
-	// as a reschedule, which resets todayIndex and moves the item to the top.
+	// Don't resend `when` or placement the user left alone (see
+	// OmitUnchangedTodoFields).
 	if todo, err := m.db.GetTodo(todoID); err == nil {
-		if todo.ActivationDate != nil && opts.When == todo.ActivationDate.Format("2006-01-02") {
-			opts.When = ""
-		}
+		things.OmitUnchangedTodoFields(&opts, todo)
 	}
 
 	payload, err := things.BuildTodoUpdateJSON(todoID, opts, checklist)
