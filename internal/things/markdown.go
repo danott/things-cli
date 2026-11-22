@@ -27,12 +27,8 @@ func TodoToMarkdown(t *Todo) string {
 	if t.DueDate != nil {
 		deadline = t.DueDate.Format("2006-01-02")
 	}
-	list := t.ProjectName
-	if list == "" {
-		list = t.AreaName
-	}
-	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\nlist: %s\n---\n\n",
-		t.ID, t.Status, when, deadline, t.TagNames, list)
+	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\nlist: %s\nheading: %s\n---\n\n",
+		t.ID, t.Status, when, deadline, t.TagNames, todoListName(t), t.HeadingName)
 
 	// Title as H1
 	fmt.Fprintf(&b, "# %s\n", t.Name)
@@ -82,9 +78,47 @@ func ProjectToMarkdown(p *Project) string {
 	return b.String()
 }
 
-// BlankTodoMarkdown returns a template for creating a new todo in the editor.
-func BlankTodoMarkdown() string {
-	return "---\nwhen: \ndeadline: \ntags: \nlist: \n---\n\n# \n"
+// todoListName is the project or area a todo belongs to, as `list:` shows it.
+func todoListName(t *Todo) string {
+	if t.ProjectName != "" {
+		return t.ProjectName
+	}
+	return t.AreaName
+}
+
+// BlankTodoMarkdown returns a template for creating a new todo in the editor,
+// with title pre-filled (it may be empty).
+func BlankTodoMarkdown(title string) string {
+	return "---\nwhen: \ndeadline: \ntags: \nlist: \nheading: \n---\n\n# " + title + "\n"
+}
+
+// OmitUnchangedTodoFields clears fields in opts that would restate the
+// current todo's value but still have a side effect in Things, so writing
+// back an unedited document never changes anything:
+//
+//   - when: any explicit `when` counts as a reschedule, which resets the
+//     todo's position in Today.
+//   - list/list-id/heading/heading-id: sending the todo's own project can
+//     take it out of its heading. Placement is sent only when the list or
+//     heading differs from where the todo is now, and then all of it is
+//     sent so Things resolves the heading within the target project.
+func OmitUnchangedTodoFields(opts *UpdateTodoOptions, current *Todo) {
+	if current.ActivationDate != nil && opts.When == current.ActivationDate.Format("2006-01-02") {
+		opts.When = ""
+	}
+
+	sameList := (opts.List == "" && opts.ListID == "") ||
+		(opts.ListID == "" && opts.List == todoListName(current)) ||
+		(opts.ListID != "" && (opts.ListID == current.ProjectID || (current.ProjectID == "" && opts.ListID == current.AreaID)))
+	var sameHeading bool
+	if opts.HeadingID != "" {
+		sameHeading = opts.HeadingID == current.HeadingID
+	} else {
+		sameHeading = opts.Heading == current.HeadingName
+	}
+	if sameList && sameHeading {
+		opts.List, opts.ListID, opts.Heading, opts.HeadingID = "", "", "", ""
+	}
 }
 
 // ParseTodoMarkdown parses an editor markdown document into a title and fields.
@@ -146,6 +180,8 @@ func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) {
 			opts.ListID = val
 		case "heading":
 			opts.Heading = val
+		case "heading-id":
+			opts.HeadingID = val
 		}
 	}
 }
@@ -180,6 +216,8 @@ func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) {
 			opts.ListID = val
 		case "heading":
 			opts.Heading = val
+		case "heading-id":
+			opts.HeadingID = val
 		}
 	}
 }
@@ -235,8 +273,8 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 		ListID         string             `json:"list-id,omitempty"`
 		Heading        string             `json:"heading,omitempty"`
 		HeadingID      string             `json:"heading-id,omitempty"`
-		Completed      *bool `json:"completed,omitempty"`
-		Canceled       *bool `json:"canceled,omitempty"`
+		Completed      *bool              `json:"completed,omitempty"`
+		Canceled       *bool              `json:"canceled,omitempty"`
 		ChecklistItems []checklistItemObj `json:"checklist-items,omitempty"`
 	}
 	type todoObj struct {
@@ -282,9 +320,9 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 	}
 
 	payload, err := json.Marshal([]todoObj{{
-		Type:      "to-do",
-		Operation: "update",
-		ID:        id,
+		Type:       "to-do",
+		Operation:  "update",
+		ID:         id,
 		Attributes: attrs,
 	}})
 	if err != nil {

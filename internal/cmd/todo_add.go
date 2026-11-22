@@ -9,7 +9,7 @@ import (
 
 func newTodoAddCmd() *cobra.Command {
 	var (
-		opts    things.AddTodoOptions
+		opts     things.AddTodoOptions
 		flagEdit bool
 	)
 
@@ -19,12 +19,11 @@ func newTodoAddCmd() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if flagEdit {
-				initial := things.BlankTodoMarkdown()
+				title := ""
 				if len(args) == 1 {
-					// Pre-populate title if provided
-					initial = "---\nwhen: \ndeadline: \ntags: \nlist: \n---\n\n# " + args[0] + "\n"
+					title = args[0]
 				}
-				src, err := openInEditor(initial)
+				src, err := openInEditor(things.BlankTodoMarkdown(title))
 				if err != nil {
 					return err
 				}
