@@ -44,8 +44,8 @@ The CLI can manage its own task tracking in Things. Common operations:
 
 ```bash
 # Find a todo
-go run . search "things-cli"
-go run . today show
+go run . todo list --project "things-cli"
+go run . today
 
 # Show a todo with checklist items
 go run . todo show <id> --json
