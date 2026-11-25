@@ -55,7 +55,7 @@ func LogbookMarkdown(todos []things.Todo) string {
 		}
 	}
 	for _, t := range todos {
-		d := logbookStopTime(t).Local().Format("2006-01-02")
+		d := LogbookDay(t)
 		if d != day {
 			flush()
 			day, items = d, nil
@@ -148,6 +148,11 @@ func logbookTags(joined string) []string {
 		return strings.ToLower(tags[i]) < strings.ToLower(tags[j])
 	})
 	return tags
+}
+
+// LogbookDay is the local day (YYYY-MM-DD) a finished item is filed under.
+func LogbookDay(t things.Todo) string {
+	return logbookStopTime(t).Local().Format("2006-01-02")
 }
 
 func logbookStopTime(t things.Todo) time.Time {

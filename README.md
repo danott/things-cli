@@ -356,6 +356,7 @@ Example — create a project with headings and todos in one shot:
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
 | `complete_todo(id)` | Ticks it off |
+| `list_logbook(horizon? \| since? \| until?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
 Install the binary somewhere stable, then register it:
 

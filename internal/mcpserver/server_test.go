@@ -3,12 +3,14 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -131,6 +133,30 @@ func (f *fakeThings) all() []things.Todo {
 	return todos
 }
 
+// ListLogbook returns finished todos in [Since, Until), newest first.
+func (f *fakeThings) ListLogbook(opts things.LogbookOptions) ([]things.Todo, error) {
+	var todos []things.Todo
+	for _, t := range f.todos {
+		stop := t.CompletionDate
+		if stop == nil {
+			stop = t.CancellationDate
+		}
+		if stop == nil || (opts.Since != nil && stop.Before(*opts.Since)) || (opts.Until != nil && !stop.Before(*opts.Until)) {
+			continue
+		}
+		todos = append(todos, *t)
+	}
+	slices.SortFunc(todos, func(a, b things.Todo) int { return stopOf(b).Compare(stopOf(a)) })
+	return todos, nil
+}
+
+func stopOf(t things.Todo) time.Time {
+	if t.CompletionDate != nil {
+		return *t.CompletionDate
+	}
+	return *t.CancellationDate
+}
+
 func (f *fakeThings) ListProjects() ([]things.Project, error) {
 	return []things.Project{{ID: "p1", Name: "Work", TagNames: "a,b"}}, nil
 }
@@ -197,7 +223,7 @@ func TestListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	want := "add_tag append_note complete_todo get_todo list_areas list_projects list_todos remove_tag write_todo"
+	want := "add_tag append_note complete_todo get_todo list_areas list_logbook list_projects list_todos remove_tag write_todo"
 	slices.Sort(names)
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("tools = %s, want %s", got, want)
@@ -321,5 +347,116 @@ func TestCompleteTodo(t *testing.T) {
 func TestUnknownTodoIsAnError(t *testing.T) {
 	if _, isErr := call(t, connect(t, newFake()), "complete_todo", map[string]any{"id": "nope"}); !isErr {
 		t.Error("want an error")
+	}
+}
+
+// logbookFake holds finished todos on the days given, each with notes of
+// noteBytes, around a fixed now of Wednesday 2026-11-25 at noon.
+func logbookFake(noteBytes int, days ...string) (*fakeThings, time.Time) {
+	f := newFake()
+	for i, d := range days {
+		day, _ := time.ParseInLocation("2006-01-02", d, time.Local)
+		stop := day.Add(12 * time.Hour)
+		t := things.Todo{ID: fmt.Sprintf("t%d", i), Name: fmt.Sprintf("Done on %s", d), Status: things.StatusCompleted,
+			CompletionDate: &stop, Notes: strings.Repeat("n", noteBytes)}
+		if i%3 == 2 {
+			t.Status, t.CompletionDate, t.CancellationDate = things.StatusCanceled, nil, &stop
+		}
+		f.todos[t.ID] = &t
+	}
+	now, _ := time.ParseInLocation("2006-01-02 15:04", "2026-11-25 12:00", time.Local)
+	return f, now
+}
+
+func connectAt(t *testing.T, f *fakeThings, now time.Time) *mcp.ClientSession {
+	t.Helper()
+	srv := New(Options{
+		Store: f, Open: f.open, Version: "test",
+		AuthToken:    func() (string, error) { return "token", nil },
+		Now:          func() time.Time { return now },
+		FirstWeekday: func() time.Weekday { return time.Monday },
+	})
+	serverT, clientT := mcp.NewInMemoryTransports()
+	if _, err := srv.Connect(context.Background(), serverT, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(context.Background(), clientT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func TestListLogbookDefaultsToTheLastSevenDays(t *testing.T) {
+	f, now := logbookFake(0, "2026-11-25", "2026-11-19", "2026-11-18", "2026-11-10")
+	text, isErr := call(t, connectAt(t, f, now), "list_logbook", nil)
+	if isErr {
+		t.Fatal(text)
+	}
+	if !strings.HasPrefix(text, "2 finished (2 completed, 0 canceled), 2026-11-19 to 2026-11-25\n# Logbook") {
+		t.Errorf("summary = %q", text)
+	}
+	if strings.Contains(text, "2026-11-18") || !strings.Contains(text, "## 2026-11-19") {
+		t.Errorf("default window is wrong:\n%s", text)
+	}
+}
+
+func TestListLogbookMatchesTheCLIMarkdown(t *testing.T) {
+	f, now := logbookFake(10, "2026-11-24", "2026-11-23", "2026-11-23")
+	text, _ := call(t, connectAt(t, f, now), "list_logbook", map[string]any{"horizon": "this-week"})
+	todos, _ := f.ListLogbook(things.LogbookOptions{})
+	if _, md, _ := strings.Cut(text, "\n"); md != output.LogbookMarkdown(todos) {
+		t.Errorf("markdown = %q\nwant %q", md, output.LogbookMarkdown(todos))
+	}
+	if !strings.HasPrefix(text, "3 finished (2 completed, 1 canceled)") {
+		t.Errorf("summary = %q", text)
+	}
+}
+
+func TestListLogbookCutsAtWholeDays(t *testing.T) {
+	// Each day is about 15,000 bytes, so two fit in the budget and the third doesn't.
+	f, now := logbookFake(15000, "2026-11-24", "2026-11-23", "2026-11-22", "2026-11-21")
+	text, _ := call(t, connectAt(t, f, now), "list_logbook", map[string]any{"horizon": "this-month"})
+	if !strings.Contains(text, "## 2026-11-24") || !strings.Contains(text, "## 2026-11-23") || strings.Contains(text, "## 2026-11-22") {
+		t.Errorf("kept the wrong days:\n%.300s", text)
+	}
+	if !strings.Contains(text, "Days before 2026-11-23 left out: call again with until: 2026-11-22, or include_notes: false.") {
+		t.Errorf("no truncation note: %.300s", text)
+	}
+	if !strings.HasPrefix(text, "4 finished") {
+		t.Errorf("the summary should count the whole range: %.100s", text)
+	}
+
+	slim, _ := call(t, connectAt(t, f, now), "list_logbook", map[string]any{"horizon": "this-month", "include_notes": false})
+	if strings.Contains(slim, "left out") || !strings.Contains(slim, "## 2026-11-21") || strings.Contains(slim, "nnn") {
+		t.Errorf("include_notes false should fit every day without notes: %.300s", slim)
+	}
+}
+
+func TestListLogbookReturnsAnOversizeDayWhole(t *testing.T) {
+	f, now := logbookFake(50000, "2026-11-24", "2026-11-23")
+	text, _ := call(t, connectAt(t, f, now), "list_logbook", map[string]any{"since": "2026-11-23", "until": "2026-11-24"})
+	if !strings.Contains(text, "2026-11-24 alone is") || !strings.Contains(text, "it comes back whole") ||
+		strings.Count(text, strings.Repeat("n", 50000)) != 1 {
+		t.Errorf("oversize day: %.300s", text)
+	}
+}
+
+func TestListLogbookEmptyAndBadInput(t *testing.T) {
+	f, now := logbookFake(0, "2026-11-10")
+	cs := connectAt(t, f, now)
+	if text, isErr := call(t, cs, "list_logbook", map[string]any{"horizon": "yesterday"}); isErr || !strings.HasPrefix(text, "Nothing finished, 2026-11-24 to 2026-11-24.") {
+		t.Errorf("empty range = %q", text)
+	}
+	for _, args := range []map[string]any{
+		{"horizon": "last-week", "since": "2026-11-01"},
+		{"since": "2026-11-22", "until": "2026-11-16"},
+		{"since": "not-a-date"},
+		{"horizon": "fortnight"},
+	} {
+		if text, isErr := call(t, cs, "list_logbook", args); !isErr {
+			t.Errorf("%v succeeded: %q", args, text)
+		}
 	}
 }

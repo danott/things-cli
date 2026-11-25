@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -33,6 +34,7 @@ type Store interface {
 	ListTagTodosWithCompleted(titleOrID string) ([]things.Todo, error)
 	GetTodo(titleOrID string) (*things.Todo, error)
 	NewestTodoTitled(title string, since time.Time) (*things.Todo, error)
+	ListLogbook(opts things.LogbookOptions) ([]things.Todo, error)
 }
 
 // Options wires the server to Things. Open and AuthToken default to the real
@@ -45,6 +47,10 @@ type Options struct {
 	// How long to wait for Things to apply a write, and how often to look.
 	Timeout  time.Duration
 	Interval time.Duration
+	// Now and FirstWeekday fix the clock and the week for logbook horizons;
+	// they default to time.Now and the user's calendar.
+	Now          func() time.Time
+	FirstWeekday func() time.Weekday
 }
 
 type server struct {
@@ -78,6 +84,9 @@ tags and checklist, so anything you leave out is removed. Leave out id to
 create a todo instead. For small changes, append_note, add_tag, remove_tag and
 complete_todo change one thing and keep the rest.
 
+list_logbook returns what was finished over a horizon such as last-week or
+2026-10, as Markdown with each item's notes: that is where how it went lives.
+
 Every write waits until Things has applied it and answers with the todo as it
 now is. Nothing here deletes a todo.`
 
@@ -94,6 +103,12 @@ func New(o Options) *mcp.Server {
 	}
 	if o.Interval == 0 {
 		o.Interval = 50 * time.Millisecond
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.FirstWeekday == nil {
+		o.FirstWeekday = things.FirstWeekday
 	}
 	s := &server{o}
 
@@ -124,6 +139,14 @@ func New(o Options) *mcp.Server {
 			"Open todos only, unless include_completed adds those completed or canceled since Things last moved them to the Logbook.",
 		Annotations: read,
 	}, s.listTodos)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "list_logbook",
+		Description: "What was finished over a range of days, with how it went: the Logbook as Markdown, " +
+			"the same as `things logbook --md` prints, with finished projects, notes and checklists. " +
+			"Give a horizon (" + things.HorizonForms + "), or since and/or until; with neither it covers the last 7 days. " +
+			"Long ranges are cut at whole days, newest first, and the answer says how to get the rest.",
+		Annotations: read,
+	}, s.listLogbook)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "get_todo",
 		Description: "One todo as a Markdown document: frontmatter, title, notes and checklist.",
@@ -307,6 +330,110 @@ func (s *server) listTodos(_ context.Context, _ *mcp.CallToolRequest, in listTod
 		out.Todos = append(out.Todos, summarize(t))
 	}
 	return nil, out, nil
+}
+
+// logbookBudget caps list_logbook's Markdown, in bytes: past about 50,000
+// characters, clients such as Claude Code save a result to a file instead.
+const logbookBudget = 40000
+
+type listLogbookIn struct {
+	Horizon      string `json:"horizon,omitempty" jsonschema:"e.g. last-week, this-month, 30d, 2026-10 or 2026-11-20"`
+	Since        string `json:"since,omitempty" jsonschema:"first day, YYYY-MM-DD"`
+	Until        string `json:"until,omitempty" jsonschema:"last day, YYYY-MM-DD"`
+	IncludeNotes *bool  `json:"include_notes,omitempty" jsonschema:"include notes (default true); false fits more days"`
+}
+
+func (s *server) listLogbook(_ context.Context, _ *mcp.CallToolRequest, in listLogbookIn) (*mcp.CallToolResult, any, error) {
+	now := s.Now()
+	week := s.FirstWeekday()
+	if in.Horizon != "" && (in.Since != "" || in.Until != "") {
+		return nil, nil, errors.New("give a horizon or since/until, not both")
+	}
+	var from, to *time.Time
+	switch {
+	case in.Horizon != "":
+		start, end, _, err := things.ResolveHorizon(in.Horizon, now, week)
+		if err != nil {
+			return nil, nil, err
+		}
+		from, to = &start, &end
+	case in.Since != "" || in.Until != "":
+		var err error
+		if from, to, err = things.ParseLogbookRange(in.Since, in.Until, now, week); err != nil {
+			return nil, nil, err
+		}
+	default:
+		start, end, _, _ := things.ResolveHorizon("7d", now, week)
+		from, to = &start, &end
+	}
+
+	todos, err := s.Store.ListLogbook(things.LogbookOptions{Limit: -1, Since: from, Until: to, IncludeProjects: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.IncludeNotes != nil && !*in.IncludeNotes {
+		for i := range todos {
+			todos[i].Notes = ""
+		}
+	}
+
+	completed := 0
+	for _, t := range todos {
+		if t.Status == things.StatusCompleted {
+			completed++
+		}
+	}
+	span := "up to now"
+	switch {
+	case from != nil && to != nil:
+		span = from.Format("2006-01-02") + " to " + things.LastDay(*to).Format("2006-01-02")
+	case from != nil:
+		span = "since " + from.Format("2006-01-02")
+	case to != nil:
+		span = "through " + things.LastDay(*to).Format("2006-01-02")
+	}
+	summary := fmt.Sprintf("%d finished (%d completed, %d canceled), %s", len(todos), completed, len(todos)-completed, span)
+	if len(todos) == 0 {
+		summary = "Nothing finished, " + span + "."
+	}
+
+	kept, note := fitLogbook(todos, logbookBudget)
+	if note != "" {
+		summary += "\n" + note
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{
+		&mcp.TextContent{Text: summary},
+		&mcp.TextContent{Text: output.LogbookMarkdown(kept)},
+	}}, nil, nil
+}
+
+// fitLogbook keeps whole days of todos (newest first) while their Markdown
+// fits in budget bytes. The newest day always comes back whole. note says
+// what was left out and how to ask for it.
+func fitLogbook(todos []things.Todo, budget int) (kept []things.Todo, note string) {
+	end := 0
+	for end < len(todos) {
+		day := output.LogbookDay(todos[end])
+		next := end
+		for next < len(todos) && output.LogbookDay(todos[next]) == day {
+			next++
+		}
+		if end > 0 && len(output.LogbookMarkdown(todos[:next])) > budget {
+			break
+		}
+		end = next
+	}
+	kept = todos[:end]
+	if size := len(output.LogbookMarkdown(kept)); end > 0 && size > budget {
+		note = fmt.Sprintf("%s alone is %d bytes, over the %d-byte budget; it comes back whole.", output.LogbookDay(kept[0]), size, budget)
+	}
+	if end < len(todos) {
+		oldestKept, _ := time.ParseInLocation("2006-01-02", output.LogbookDay(kept[end-1]), time.Local)
+		dropped := fmt.Sprintf("Days before %s left out: call again with until: %s, or include_notes: false.",
+			oldestKept.Format("2006-01-02"), oldestKept.AddDate(0, 0, -1).Format("2006-01-02"))
+		note = strings.TrimSpace(note + " " + dropped)
+	}
+	return kept, note
 }
 
 type idInput struct {
