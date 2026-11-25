@@ -552,7 +552,6 @@ func (s *server) writeTodo(ctx context.Context, _ *mcp.CallToolRequest, in write
 	return s.createTodo(ctx, src)
 }
 
-
 func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolResult, any, error) {
 	current, err := s.Store.GetTodo(id)
 	if err != nil {
