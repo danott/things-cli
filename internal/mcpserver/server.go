@@ -62,6 +62,7 @@ A todo is a Markdown document:
     deadline: YYYY-MM-DD
     tags: Tag One, Tag Two
     list: <project or area name>
+    heading: <heading within that project>
     ---
 
     # Title

@@ -368,7 +368,16 @@ The app that starts the server needs access to Things' data: allow it under **Sy
 
 ### The work-things-project skill
 
-`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. Link it into Claude Code:
+`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. It moves each to-do through four tags, Ready, Working, Question and Review, which must exist in Things first, because `add_tag` only adds existing tags:
+
+```bash
+things tag add Ready
+things tag add Working
+things tag add Question
+things tag add Review
+```
+
+Link it into Claude Code:
 
 ```bash
 ln -s ~/Developer/things-cli/skills/work-things-project ~/.claude/skills/work-things-project

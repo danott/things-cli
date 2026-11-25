@@ -27,13 +27,18 @@ writes Things. If those tools aren't available, say so and stop.
 | Question | you | You stopped; your question is in its notes. |
 | Review | you | You finished; the user checks it. |
 
+All four must already exist in Things, because `add_tag` only adds existing
+tags. Create any that are missing with `things tag add Ready` (and so on). If
+`add_tag` reports a missing tag, stop and tell the user.
+
 ## One pass
 
 1. **Pick.** `list_todos(project, tag: "Ready")`. Take the first one, in Things'
-   order. If there are none, report that the queue is empty and stop (when
+   order, that isn't also tagged Working. If there are none, report that the queue is empty and stop (when
    looping, end the loop).
-2. **Claim.** `remove_tag(id, "Ready")`, then `add_tag(id, "Working")`, before
-   any other work, so a second loop won't take it.
+2. **Claim.** `add_tag(id, "Working")`, then `remove_tag(id, "Ready")`, before
+   any other work, so a second loop won't take it. Adding first means a failed
+   call never leaves the to-do with no workflow tag.
 3. **Read it whole.** `get_todo(id)`. The notes are the brief, and may hold the
    user's answer to an earlier Question: the newest note wins.
 4. **Do it** the way this repo works: its CLAUDE.md, its tests, and the user's
@@ -45,11 +50,13 @@ writes Things. If those tools aren't available, say so and stop.
    - Stay inside the to-do. Something else you notice goes in your note as a
      suggestion, not into the change.
 5. **Hand it back.** `append_note(id, …)` with a short note that starts
-   `Claude:`. Then `remove_tag(id, "Working")` and either:
-   - **Done:** in `review` mode, `add_tag(id, "Review")`. In `complete` mode,
-     `complete_todo(id)`. The note says what changed, the commit(s), and what
-     wasn't verified.
-   - **Stuck on a decision only the user can make:** `add_tag(id, "Question")`.
+   `Claude:`. Then either:
+   - **Done:** in `review` mode, `add_tag(id, "Review")`, then
+     `remove_tag(id, "Working")`. In `complete` mode,
+     `remove_tag(id, "Working")`, then `complete_todo(id)`. The note says what
+     changed, the commit(s), and what wasn't verified.
+   - **Stuck on a decision only the user can make:** `add_tag(id, "Question")`,
+     then `remove_tag(id, "Working")`.
      The note asks one clear question, with the options and your
      recommendation, and says what's already done. Leave the repo clean: commit
      what's sound or set it aside; don't leave half-finished edits.
