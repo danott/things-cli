@@ -6,7 +6,8 @@ import (
 	"os/exec"
 )
 
-// Command returns the user's preferred editor command name.
+// Command returns the user's preferred editor: $VISUAL, then $EDITOR, then vi.
+// It may carry arguments, such as "code --wait".
 func Command() string {
 	if e := os.Getenv("VISUAL"); e != "" {
 		return e
@@ -15,6 +16,13 @@ func Command() string {
 		return e
 	}
 	return "vi"
+}
+
+// Cmd runs the editor on path through the shell, as git does, so an editor
+// set with arguments ("code --wait") works.
+func Cmd(path string) *exec.Cmd {
+	ed := Command()
+	return exec.Command("sh", "-c", ed+` "$@"`, ed, path)
 }
 
 // Open writes content to a temp file, opens it in the editor,
@@ -32,7 +40,7 @@ func Open(content string) (string, error) {
 	}
 	f.Close()
 
-	cmd := exec.Command(Command(), f.Name())
+	cmd := Cmd(f.Name())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

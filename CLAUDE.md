@@ -59,35 +59,26 @@ go run . todo complete <id> --note "How it went: ..." --completed-at yesterday
 # Add a paragraph to its notes (- reads stdin)
 go run . todo note <id> "How it went: ..."
 
-# Complete checklist items (requires replacing ALL items with desired states)
-# Write JSON to a file, then pass with --file (avoids shell quoting issues):
-go run . json --file /path/to/update.json
+# Tick checklist items: edit the document and write it back (see below)
+go run . todo show <id> > /tmp/t.md && go run . todo update <id> --file /tmp/t.md
 ```
 
 ### Completing checklist items
 
-Checklist items cannot be updated individually. The Things JSON API requires sending **all checklist items** as a nested attribute of a todo update. Any items not included will be removed.
+Edit the todo's Markdown document and write it back. Only what changed is sent:
 
-```json
-[{
-  "type": "to-do",
-  "id": "<todo-id>",
-  "operation": "update",
-  "attributes": {
-    "checklist-items": [
-      {"type": "checklist-item", "attributes": {"title": "First item", "completed": true}},
-      {"type": "checklist-item", "attributes": {"title": "Second item"}}
-    ]
-  }
-}]
+```bash
+go run . todo show <id> > /tmp/t.md
+# tick items: change `- [ ]` to `- [x]` (or `- [-]` to cancel)
+go run . todo update <id> --file /tmp/t.md --dry-run   # preview; the token shows as REDACTED
+go run . todo update <id> --file /tmp/t.md
 ```
 
 Key details:
-- `"completed": true` marks an item done; omit the field (or `false`) for open items
-- You must include **every** checklist item — this is a full replacement, not a patch
-- Use `--file` instead of `--data` when titles contain backticks or special characters
-- Use `--dry-run` to preview the URL without executing; it prints the auth token as `REDACTED`, so the preview is safe to share
-- The `things json` command auto-injects the auth token
+- Things can't change one checklist item, so editing any item re-sends the whole checklist; every item gets a new id and ticked ones are re-dated
+- `--file -` reads the document from stdin; `todo add --file` creates a todo from a document without `id:`
+- Use `--dry-run` to preview without executing; it prints the auth token as `REDACTED`, so the preview is safe to share
+- `things json --file` still takes raw Things JSON for anything the document can't express
 
 ## Logbook Markdown
 

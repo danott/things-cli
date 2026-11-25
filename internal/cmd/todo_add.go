@@ -14,6 +14,7 @@ func newTodoAddCmd() *cobra.Command {
 		flagEdit                    bool
 		flagCompleted, flagCanceled bool
 		flagCompletedAt             string
+		flagFile                    string
 	)
 
 	cmd := &cobra.Command{
@@ -21,23 +22,29 @@ func newTodoAddCmd() *cobra.Command {
 		Short: "Add a new todo",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagEdit {
-				title := ""
-				if len(args) == 1 {
-					title = args[0]
+			if flagEdit || flagFile != "" {
+				var src string
+				var err error
+				if flagFile != "" {
+					if len(args) == 1 {
+						return fmt.Errorf("--file takes the title from the document, not an argument")
+					}
+					if src, err = readDocument(flagFile); err != nil {
+						return err
+					}
+					if id := things.DocumentID(src); id != "" {
+						return fmt.Errorf("the document has id: %s, so it's an existing todo; use `things todo update --file` to change it", id)
+					}
+				} else {
+					title := ""
+					if len(args) == 1 {
+						title = args[0]
+					}
+					if src, err = openInEditor(things.BlankTodoMarkdown(title)); err != nil {
+						return err
+					}
 				}
-				src, err := openInEditor(things.BlankTodoMarkdown(title))
-				if err != nil {
-					return err
-				}
-				title, editedOpts, items, err := things.ParseTodoMarkdown(src)
-				if err != nil {
-					return err
-				}
-				if title == "" {
-					return fmt.Errorf("todo title is required")
-				}
-				b, err := things.CreateTodo(title, editedOpts, items)
+				_, _, b, err := things.AddFromMarkdown(src)
 				if err != nil {
 					return err
 				}
@@ -93,10 +100,13 @@ func newTodoAddCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&flagCompleted, "completed", false, "add it already completed, to log work done without a todo")
 	cmd.Flags().BoolVar(&flagCanceled, "canceled", false, "add it already canceled")
 	cmd.Flags().StringVar(&flagCompletedAt, "completed-at", "", "when it was finished: YYYY-MM-DD, YYYY-MM-DDTHH:MM, RFC3339 or yesterday (local; a day alone means 12:00)")
+	cmd.Flags().StringVar(&flagFile, "file", "", "read the todo as a Markdown document from a file, or - for stdin")
 	cmd.MarkFlagsMutuallyExclusive("completed", "canceled")
-	cmd.MarkFlagsMutuallyExclusive("edit", "completed")
-	cmd.MarkFlagsMutuallyExclusive("edit", "canceled")
-	cmd.MarkFlagsMutuallyExclusive("edit", "completed-at")
+	cmd.MarkFlagsMutuallyExclusive("edit", "file")
+	fields := []string{"notes", "when", "deadline", "tags", "checklist-items", "list", "list-id", "heading", "heading-id",
+		"show-quick-entry", "completed", "canceled", "completed-at"}
+	exclusiveWith(cmd, "edit", fields...)
+	exclusiveWith(cmd, "file", fields...)
 
 	return cmd
 }

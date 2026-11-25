@@ -189,7 +189,16 @@ things todo add "File taxes" --edit         # pre-populates the title
 
 #### Editor format
 
-`--edit` opens `$VISUAL` or `$EDITOR` (fallback: `vi`) with a markdown document:
+`--edit` opens `$VISUAL` or `$EDITOR` (fallback: `vi`; arguments such as `code --wait` work) with a markdown document. `--file PATH` (or `--file -` for stdin) reads the same document without an editor, for scripts and agents:
+
+```bash
+things todo add --file new.md                       # a document without id:
+things todo show <id> > t.md                        # edit t.md, then:
+things todo update --file t.md                      # the todo comes from its id:
+things todo update <title_or_id> --file - < t.md
+```
+
+`--file` and `--edit` can't be combined with field flags such as `--tags`. A document for `todo add` must not carry `id:`. The format:
 
 ```markdown
 ---

@@ -161,6 +161,32 @@ func ParseTodoMarkdown(src string) (title string, opts AddTodoOptions, items []P
 	return title, opts, items, nil
 }
 
+// AddFromMarkdown reads a document for a new todo and returns its title and
+// the URL that creates it. It requires a title.
+func AddFromMarkdown(src string) (title string, opts AddTodoOptions, b *URLBuilder, err error) {
+	title, opts, items, err := ParseTodoMarkdown(src)
+	if err != nil {
+		return "", opts, nil, err
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return "", opts, nil, fmt.Errorf("the document needs a title: a line starting with \"# \"")
+	}
+	b, err = CreateTodo(title, opts, items)
+	return title, opts, b, err
+}
+
+// DocumentID is the id: in a document's frontmatter, or "".
+func DocumentID(src string) string {
+	fm, _ := SplitFrontmatter(src)
+	for _, line := range strings.Split(fm, "\n") {
+		if key, val, ok := parseFrontmatterLine(line); ok && key == "id" {
+			return val
+		}
+	}
+	return ""
+}
+
 // CreateTodo returns the URL that creates a todo: the add URL, or a JSON
 // create when the todo is finished or has ticked checklist items, which the
 // add URL can't express. items may be nil when opts.ChecklistItems is used.

@@ -12,31 +12,53 @@ func newTodoUpdateCmd() *cobra.Command {
 		opts      things.UpdateTodoOptions
 		authToken string
 		flagEdit  bool
+		flagFile  string
 	)
 
 	cmd := &cobra.Command{
-		Use:   "update <title_or_id>",
+		Use:   "update [<title_or_id>]",
 		Short: "Update an existing todo",
-		Long:  "Update a todo by title or ID. Requires an auth token.",
-		Args:  cobra.ExactArgs(1),
+		Long: `Update a todo by title or ID. Requires an auth token.
+
+--edit opens the todo's Markdown document in your editor; --file reads an
+edited document from a file or stdin (-), taking the todo from the argument
+or else the document's id:. Either way only what changed is sent.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := things.ResolveAuthToken(authToken)
 			if err != nil {
 				return err
 			}
 
-			if flagEdit {
+			if flagEdit || flagFile != "" {
 				db, err := getDB()
 				if err != nil {
 					return err
 				}
-				todo, err := db.GetTodo(args[0])
+				var src, target string
+				if flagFile != "" {
+					if src, err = readDocument(flagFile); err != nil {
+						return err
+					}
+					target = things.DocumentID(src)
+				}
+				if len(args) == 1 {
+					target = args[0]
+				}
+				if target == "" {
+					return fmt.Errorf("name the todo: pass its title or id, or put id: in the document")
+				}
+				todo, err := db.GetTodo(target)
 				if err != nil {
 					return err
 				}
-				src, err := openInEditor(things.TodoToMarkdown(todo))
-				if err != nil {
-					return err
+				if id := things.DocumentID(src); flagFile != "" && id != "" && id != todo.ID {
+					return fmt.Errorf("the document's id: %s isn't the todo %q (%s)", id, target, todo.ID)
+				}
+				if flagEdit {
+					if src, err = openInEditor(things.TodoToMarkdown(todo)); err != nil {
+						return err
+					}
 				}
 				change, _, err := things.DiffTodo(todo, src)
 				if err != nil {
@@ -62,6 +84,9 @@ func newTodoUpdateCmd() *cobra.Command {
 				return nil
 			}
 
+			if len(args) == 0 {
+				return fmt.Errorf("name the todo to update")
+			}
 			db, err := getDB()
 			if err != nil {
 				return err
@@ -84,6 +109,7 @@ func newTodoUpdateCmd() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&flagEdit, "edit", false, "open $EDITOR with current todo contents")
+	cmd.Flags().StringVar(&flagFile, "file", "", "read the edited Markdown document from a file, or - for stdin")
 	cmd.Flags().StringVar(&authToken, "auth-token", "", "Things auth token (overrides env/keychain)")
 	cmd.Flags().StringVar(&opts.Title, "title", "", "new title")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "replace notes")
@@ -101,6 +127,12 @@ func newTodoUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.Heading, "heading", "", "move to heading by name")
 	cmd.Flags().StringVar(&opts.HeadingID, "heading-id", "", "move to heading by ID")
 	cmd.Flags().BoolVar(&opts.Reveal, "reveal", false, "navigate to the updated todo in Things")
+
+	cmd.MarkFlagsMutuallyExclusive("edit", "file")
+	fields := []string{"title", "notes", "append-notes", "prepend-notes", "when", "deadline", "tags", "add-tags",
+		"checklist-items", "append-checklist-items", "prepend-checklist-items", "list", "list-id", "heading", "heading-id"}
+	exclusiveWith(cmd, "edit", fields...)
+	exclusiveWith(cmd, "file", fields...)
 
 	return cmd
 }

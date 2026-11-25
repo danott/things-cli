@@ -546,22 +546,12 @@ type writeTodoIn struct {
 
 func (s *server) writeTodo(ctx context.Context, _ *mcp.CallToolRequest, in writeTodoIn) (*mcp.CallToolResult, any, error) {
 	src := in.Markdown // SplitFrontmatter takes care of CRLF
-	if id := frontmatterID(src); id != "" {
+	if id := things.DocumentID(src); id != "" {
 		return s.updateTodo(ctx, id, src)
 	}
 	return s.createTodo(ctx, src)
 }
 
-// frontmatterID is the document's id, or "" for a new todo.
-func frontmatterID(src string) string {
-	fm, _ := things.SplitFrontmatter(src)
-	for _, line := range strings.Split(fm, "\n") {
-		if key, val, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(key) == "id" {
-			return strings.TrimSpace(val)
-		}
-	}
-	return ""
-}
 
 func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolResult, any, error) {
 	current, err := s.Store.GetTodo(id)
@@ -603,20 +593,12 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 }
 
 func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResult, any, error) {
-	title, opts, items, err := things.ParseTodoMarkdown(src)
+	title, opts, b, err := things.AddFromMarkdown(src)
 	if err != nil {
 		return nil, nil, err
-	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return nil, nil, errors.New("the document needs a title: a line starting with \"# \"")
 	}
 	// Creation dates are whole-ish seconds; allow for rounding.
 	since := time.Now().Add(-2 * time.Second)
-	b, err := things.CreateTodo(title, opts, items)
-	if err != nil {
-		return nil, nil, err
-	}
 	if err := s.Open(b.Build()); err != nil {
 		return nil, nil, err
 	}
