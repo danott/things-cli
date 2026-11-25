@@ -237,7 +237,7 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 	return todos, rows.Err()
 }
 
-// DBListTodos returns todos from a named view.
+// ListTodos returns todos from a named view.
 func (d *DB) ListTodos(view string) ([]Todo, error) {
 	today := encodeThingsDate(time.Now())
 
@@ -360,7 +360,7 @@ func (d *DB) ListTodosWithCompleted(view string) ([]Todo, error) {
 
 	rows, err := d.db.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("query %s (interactive): %w", view, err)
+		return nil, fmt.Errorf("query %s with completed: %w", view, err)
 	}
 	defer rows.Close()
 	return d.scanTodos(rows)

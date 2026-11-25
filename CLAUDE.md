@@ -11,18 +11,19 @@ go test ./...                       # run unit tests
 go test -tags=integration -v ./internal/things/  # integration tests (requires Things 3 running)
 ```
 
-The binary requires macOS — it reads the Things 3 SQLite database and uses `osascript` (JXA) and `open` (URL scheme).
+The binary requires macOS — it reads the Things 3 SQLite database and writes through `open` (URL scheme) and `osascript -e` (AppleScript).
 
 CGO is required (`CGO_ENABLED=1`) because of the `mattn/go-sqlite3` dependency.
 
-Some files aren't gofmt-clean. Run `gofmt -w` only on the files you change, so commits don't pick up unrelated formatting.
+Keep `gofmt -l .` empty.
 
 ## Architecture
 
 Three write/read paths, chosen deliberately:
 
 - **URL scheme** (`things:///` via `open -g`): preferred write path. Fast, officially supported by Things. Built in `internal/things/urlscheme.go`.
-- **JXA/AppleScript** (`osascript -l JavaScript`): fallback for operations the URL scheme doesn't support (area CRUD, tag CRUD, complete/cancel/delete, log completed). Built in `internal/things/jxa.go` with script templates in `jxa_scripts.go`.
+- **AppleScript** (`osascript -e`): fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel (no token needed) and log completed. Built in `internal/things/jxa.go`, where each builder returns the script so `--dry-run` prints exactly what runs.
+- **JXA** (`osascript -l JavaScript`): only the integration tests use it, as ground truth for the SQLite reads (`jxa.go` readers, `jxa_scripts.go`).
 - **SQLite** (read-only, `~7ms`): all reads. Never written to. The database lives in `~/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac`. Built in `internal/things/db.go`.
 
 **Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Managed in `internal/things/auth.go`.
@@ -32,8 +33,9 @@ Three write/read paths, chosen deliberately:
 ## Package layout
 
 - `internal/cmd/` — Cobra command tree. One file per subcommand. `root.go` wires everything together.
-- `internal/things/` — Core domain: DB reads, URL scheme builder, JXA runner, auth, types, markdown parsing.
-- `internal/output/` — Shared formatting (plain text vs JSON).
+- `internal/things/` — Core domain: DB reads, URL scheme builder, AppleScript builders, auth, types, markdown parsing.
+- `internal/output/` — Shared formatting: text, JSON, Markdown and Logbook Markdown.
+- `internal/editor/` — Opens `$EDITOR` on a temp file for `--edit`.
 - `internal/mcpserver/` — MCP server behind `things mcp` (stdio). Reads from the DB, writes through the URL scheme, and waits for each write to appear in the DB before answering. Tests use a fake Store that applies the opened URLs.
 - `skills/work-things-project/` — Claude Code skill that drives the MCP tools; linked from `~/.claude/skills/`. `internal/mcpserver/docs_test.go` checks the skill, the README's MCP table and the server instructions against the registered tools and frontmatter, so update them with the server.
 

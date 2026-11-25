@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -31,6 +32,7 @@ func NewRootCmd(version string) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:           "things",
+		Version:       version,
 		Short:         "CLI for Things 3",
 		Long:          "A command-line interface for Cultured Code's Things 3 task manager.",
 		SilenceUsage:  true,
@@ -77,7 +79,7 @@ func NewRootCmd(version string) *cobra.Command {
 }
 
 func Execute(version string) {
-	cmd := NewRootCmd(version)
+	cmd := NewRootCmd(resolveVersion(version))
 	if err := cmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -92,4 +94,19 @@ func runScript(s things.AppleScript) error {
 		return nil
 	}
 	return s.Run()
+}
+
+// resolveVersion returns version, or when it is the "dev" default, the
+// module version Go stamps into the build (a pseudo-version such as
+// v0.0.0-20261122194507-0d8f950ce8cd+dirty).
+func resolveVersion(version string) string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if v := info.Main.Version; v != "" && v != "(devel)" {
+			return v
+		}
+	}
+	return version
 }

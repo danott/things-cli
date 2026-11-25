@@ -39,8 +39,6 @@ func TodoToMarkdown(t *Todo) string {
 	}
 
 	// Checklist items — [x] for completed, [ ] for open
-	// Note: when writing back via URL scheme, completion status cannot be
-	// preserved per-item; all items will be reset to open.
 	if len(t.ChecklistItems) > 0 {
 		b.WriteString("\n")
 		for _, item := range t.ChecklistItems {

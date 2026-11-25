@@ -1,24 +1,22 @@
 # things-cli
 
-A command-line interface for [Cultured Code's Things 3](https://culturedcode.com/things/). Uses only documented APIs: the URL scheme for writes, AppleScript/JXA for some writes, and the SQLite database (read-only) for fast reads.
+A command-line interface for [Cultured Code's Things 3](https://culturedcode.com/things/). Writes use documented APIs: the URL scheme, and AppleScript for what it can't do. Reads come from Things' SQLite database, opened read-only; its layout isn't documented by Cultured Code, so a Things update can change it.
 
 ## Install
 
-```bash
-go install github.com/danott/things-cli@latest # not recommended in these early days
-```
-
-Or build from source:
+Build from source into a directory on your `PATH`:
 
 ```bash
 git clone https://github.com/danott/things-cli
 cd things-cli
-go build -o things .
+go build -o ~/go/bin/things .
 ```
+
+The SQLite driver needs CGO, so install the Xcode Command Line Tools first (`xcode-select --install`).
 
 ## Auth token
 
-Some commands (`todo update`, `todo duplicate`, `project update`) require a Things auth token. Find yours in **Things > Settings > General > Enable Things URLs > Manage**.
+Some commands (`todo update`, `todo duplicate`, `todo incomplete`, `project update`, `json` with updates, and the writes `things mcp` makes) require a Things auth token. Find yours in **Things > Settings > General > Enable Things URLs > Manage**.
 
 Store it once in macOS Keychain:
 
@@ -214,6 +212,7 @@ things todo update <id> --dry-run
 things todo complete <id>
 things todo cancel <id>
 things todo delete <id>
+things todo incomplete <id>   # reopen a completed or canceled todo (needs the auth token)
 ```
 
 ### Duplicate
@@ -388,11 +387,20 @@ Then, in any repo: `/loop work the Things project <name>`.
 ## Version
 
 ```bash
-things version
+things version     # this build and the installed Things
+things --version
 ```
+
+## Shell completion
+
+```bash
+things completion zsh > "${fpath[1]}/_things"
+```
+
+`things completion --help` lists bash, fish and PowerShell too.
 
 ## Architecture
 
-- **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript fallback for operations the URL scheme doesn't support (area CRUD, tag CRUD, project/todo complete/cancel/delete).
+- **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript (`osascript -e`) fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel and log completed. JXA is only used by the integration tests.
 - **Reads**: SQLite database (read-only, ~7ms) — primary read path. Never written to.
 - **Auth token**: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Never stored in dotfiles.

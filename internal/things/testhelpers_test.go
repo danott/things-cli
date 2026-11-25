@@ -120,16 +120,16 @@ func diagnoseMissing(t *testing.T, db *DB, ids []string) {
 	t.Helper()
 	for _, id := range ids {
 		var (
-			uuid        string
-			title       string
-			taskType    int
-			status      int
-			trashed     int
-			start       int
-			startDate   sql.NullInt64
-			project     sql.NullString
-			heading     sql.NullString
-			todayIndex  sql.NullInt64
+			uuid       string
+			title      string
+			taskType   int
+			status     int
+			trashed    int
+			start      int
+			startDate  sql.NullInt64
+			project    sql.NullString
+			heading    sql.NullString
+			todayIndex sql.NullInt64
 		)
 		err := db.db.QueryRow(`
 			SELECT uuid, title, type, status, trashed, start,
