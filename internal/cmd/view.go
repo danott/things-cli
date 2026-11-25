@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const defaultLogbookLimit = 50
+
 var views = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash"}
 
 func newViewCmd(name string) *cobra.Command {
@@ -52,13 +54,30 @@ func newViewCmd(name string) *cobra.Command {
 				if parseErr != nil {
 					return parseErr
 				}
-				if flagAll {
+				limitGiven := cmd.Flags().Changed("limit")
+				capped := false
+				switch {
+				case flagAll:
 					opts.Limit = -1
+				case limitGiven:
+					// An explicit --limit is followed as given.
+				case opts.Since != nil || opts.Until != nil:
+					// A range returns everything in it.
+					opts.Limit = -1
+				default:
+					// A bare logbook shows the newest 50; ask for one
+					// more to know whether to say there are others.
+					opts.Limit = defaultLogbookLimit + 1
+					capped = true
 				}
 				// Markdown is Logbook's export format, which carries
 				// finished projects and checklists too.
 				opts.IncludeProjects = flagMarkdown && !flagJSON
 				todos, err = db.ListLogbook(opts)
+				if err == nil && capped && len(todos) > defaultLogbookLimit {
+					todos = todos[:defaultLogbookLimit]
+					fmt.Fprintf(os.Stderr, "logbook: showing the newest %d; pass --all, --limit or --since for more\n", defaultLogbookLimit)
+				}
 			case name == "today" && flagMorning:
 				todos, err = db.ListTodos("today-morning")
 			case name == "today" && flagEvening:
@@ -104,8 +123,8 @@ func newViewCmd(name string) *cobra.Command {
 		cmd.Flags().IntVar(&flagLimit, "limit", 0, "max results (default: 50)")
 		cmd.Flags().IntVar(&flagOffset, "offset", 0, "skip first N results")
 		cmd.Flags().BoolVar(&flagAll, "all", false, "every result, ignoring --limit")
-		cmd.Flags().StringVar(&flagSince, "since", "", "filter by completion date >= YYYY-MM-DD")
-		cmd.Flags().StringVar(&flagUntil, "until", "", "filter by completion date <= YYYY-MM-DD")
+		cmd.Flags().StringVar(&flagSince, "since", "", "finished on or after this day (YYYY-MM-DD); a range returns everything in it")
+		cmd.Flags().StringVar(&flagUntil, "until", "", "finished on or before this day (YYYY-MM-DD); a range returns everything in it")
 	}
 
 	return cmd
@@ -116,20 +135,16 @@ func buildLogbookOptions(limit, offset int, since, until string) (things.Logbook
 		Limit:  limit,
 		Offset: offset,
 	}
-	if since != "" {
-		t, err := time.ParseInLocation("2006-01-02", since, time.Local)
-		if err != nil {
-			return opts, fmt.Errorf("--since: invalid date %q (want YYYY-MM-DD)", since)
-		}
-		opts.Since = &t
+	if limit < 0 {
+		return opts, fmt.Errorf("--limit must not be negative")
 	}
-	if until != "" {
-		t, err := time.ParseInLocation("2006-01-02", until, time.Local)
-		if err != nil {
-			return opts, fmt.Errorf("--until: invalid date %q (want YYYY-MM-DD)", until)
-		}
-		t = t.Add(24*time.Hour - time.Second)
-		opts.Until = &t
+	if offset < 0 {
+		return opts, fmt.Errorf("--offset must not be negative")
 	}
+	from, to, err := things.ParseLogbookRange(since, until, time.Local)
+	if err != nil {
+		return opts, err
+	}
+	opts.Since, opts.Until = from, to
 	return opts, nil
 }

@@ -74,6 +74,8 @@ things logbook --since 2026-01-01 --until 2026-03-31
 things logbook --all
 ```
 
+`things logbook` alone shows the newest 50 items and says on stderr when there are more. A range (`--since`, `--until`, or both) returns everything finished in it, on or after `--since` and on or before `--until`, in whole local days; add `--limit` to cap it.
+
 ### Log completed items
 
 Things moves completed and canceled items to the Logbook on its own schedule. `things log-completed` does it now, like Items > Log Completed, by running `tell application "Things3" to log completed now`. `--dry-run` prints that script without running it.

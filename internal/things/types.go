@@ -44,8 +44,8 @@ type Todo struct {
 type LogbookOptions struct {
 	Limit  int // 0 means 50; negative means no limit
 	Offset int
-	Since  *time.Time
-	Until  *time.Time
+	Since  *time.Time // inclusive
+	Until  *time.Time // exclusive: the start of the day after the last one
 	// IncludeProjects adds completed and canceled projects, as Things'
 	// Logbook shows them, and loads every todo's checklist items.
 	IncludeProjects bool

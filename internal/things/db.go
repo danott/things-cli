@@ -487,7 +487,7 @@ func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 		args = append(args, timeToUnix(*opts.Since))
 	}
 	if opts.Until != nil {
-		filter += " AND t.stopDate <= ?"
+		filter += " AND t.stopDate < ?"
 		args = append(args, timeToUnix(*opts.Until))
 	}
 
