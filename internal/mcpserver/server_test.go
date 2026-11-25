@@ -146,7 +146,12 @@ func (f *fakeThings) ListLogbook(opts things.LogbookOptions) ([]things.Todo, err
 		}
 		todos = append(todos, *t)
 	}
-	slices.SortFunc(todos, func(a, b things.Todo) int { return stopOf(b).Compare(stopOf(a)) })
+	slices.SortFunc(todos, func(a, b things.Todo) int {
+		if c := stopOf(b).Compare(stopOf(a)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 	return todos, nil
 }
 
