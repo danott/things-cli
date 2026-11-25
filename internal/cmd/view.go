@@ -61,6 +61,10 @@ func newViewCmd(name string) *cobra.Command {
 
 			var todos []things.Todo
 			var horizonLabel, horizonDays string
+			listOpts := output.ListOptions{
+				Verbose:       flagVerbose,
+				EveningHeader: name == "today" && !flagMorning && !flagEvening,
+			}
 
 			switch {
 			case name == "logbook":
@@ -121,7 +125,7 @@ func newViewCmd(name string) *cobra.Command {
 				return nil
 			}
 			if flagMarkdown {
-				output.PrintTodosMarkdown(os.Stdout, todos)
+				output.PrintTodosMarkdown(os.Stdout, todos, listOpts)
 				return nil
 			}
 
@@ -140,7 +144,7 @@ func newViewCmd(name string) *cobra.Command {
 				output.PrintLogbookText(os.Stdout, todos, flagVerbose)
 				return nil
 			}
-			output.PrintTodosText(os.Stdout, todos, flagVerbose)
+			output.PrintTodosText(os.Stdout, todos, listOpts)
 			return nil
 		},
 	}

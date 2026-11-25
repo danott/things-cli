@@ -31,7 +31,7 @@ type Todo struct {
 	ProjectName      string          `json:"projectName,omitempty"`
 	AreaID           string          `json:"areaID,omitempty"`
 	AreaName         string          `json:"areaName,omitempty"`
-	StartBucket      int             `json:"startBucket,omitempty"` // 0=morning, 1=evening (Today view only)
+	StartBucket      int             `json:"startBucket,omitempty"` // 0=morning, 1=evening; completed todos and other views keep it too
 	HeadingID        string          `json:"headingID,omitempty"`
 	HeadingName      string          `json:"headingName,omitempty"`
 	ChecklistItems   []ChecklistItem `json:"checklistItems,omitempty"`

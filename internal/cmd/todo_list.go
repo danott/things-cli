@@ -75,7 +75,7 @@ func newTodoListCmd() *cobra.Command {
 				return output.PrintTodosJSON(os.Stdout, todos)
 			}
 			if flagMarkdown {
-				output.PrintTodosMarkdown(os.Stdout, todos)
+				output.PrintTodosMarkdown(os.Stdout, todos, output.ListOptions{})
 				return nil
 			}
 
@@ -83,7 +83,7 @@ func newTodoListCmd() *cobra.Command {
 				fmt.Println("No todos found.")
 				return nil
 			}
-			output.PrintTodosText(os.Stdout, todos, false)
+			output.PrintTodosText(os.Stdout, todos, output.ListOptions{})
 			return nil
 		},
 	}

@@ -11,7 +11,15 @@ import (
 	"github.com/danott/things-cli/internal/things"
 )
 
-func PrintTodosText(w io.Writer, todos []things.Todo, verbose bool) {
+// ListOptions controls how a list of todos prints.
+type ListOptions struct {
+	Verbose bool // show ids
+	// EveningHeader prints This Evening above the first evening todo. Only
+	// the Today view sorts by bucket, so only it should set this.
+	EveningHeader bool
+}
+
+func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	prevBucket := -1
 	prevHeading := ""
@@ -23,7 +31,7 @@ func PrintTodosText(w io.Writer, todos []things.Todo, verbose bool) {
 		}
 	}
 	for _, t := range todos {
-		if t.StartBucket == things.StartBucketEvening && prevBucket != things.StartBucketEvening {
+		if opts.EveningHeader && t.StartBucket == things.StartBucketEvening && prevBucket != things.StartBucketEvening {
 			tw.Flush()
 			fmt.Fprintf(w, "\nThis Evening\n\n")
 			tw = tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -46,7 +54,7 @@ func PrintTodosText(w io.Writer, todos []things.Todo, verbose bool) {
 		} else if t.Status == things.StatusCanceled {
 			check = "- "
 		}
-		if verbose {
+		if opts.Verbose {
 			fmt.Fprintf(tw, "%s%s\t%s\n", check, t.Name, t.ID)
 		} else {
 			fmt.Fprintf(tw, "%s%s\n", check, t.Name)
@@ -55,7 +63,7 @@ func PrintTodosText(w io.Writer, todos []things.Todo, verbose bool) {
 	tw.Flush()
 }
 
-func PrintTodosMarkdown(w io.Writer, todos []things.Todo) {
+func PrintTodosMarkdown(w io.Writer, todos []things.Todo, opts ListOptions) {
 	prevBucket := -1
 	prevHeading := ""
 	hasHeadings := false
@@ -66,7 +74,7 @@ func PrintTodosMarkdown(w io.Writer, todos []things.Todo) {
 		}
 	}
 	for _, t := range todos {
-		if t.StartBucket == things.StartBucketEvening && prevBucket != things.StartBucketEvening {
+		if opts.EveningHeader && t.StartBucket == things.StartBucketEvening && prevBucket != things.StartBucketEvening {
 			fmt.Fprintf(w, "\n## This Evening\n\n")
 			prevHeading = ""
 		}
