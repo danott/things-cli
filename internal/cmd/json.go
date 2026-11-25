@@ -58,12 +58,19 @@ Auth token is only required if the JSON contains update operations.`,
 				return fmt.Errorf("invalid JSON")
 			}
 
-			// Resolve auth token (may be empty if only creating)
-			authToken, _ := things.ResolveAuthToken(flagAuthToken)
+			// Only updates need the auth token; creates go without it.
+			var authToken string
+			if things.JSONHasUpdate(data) {
+				token, err := things.ResolveAuthToken(flagAuthToken)
+				if err != nil {
+					return err
+				}
+				authToken = token
+			}
 
 			b := things.JSONCommand(data, authToken, flagReveal)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

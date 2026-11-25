@@ -22,7 +22,7 @@ func newProjectShowCmd() *cobra.Command {
 			if flagGUI {
 				b := things.ShowItem(id)
 				if flagDryRun {
-					fmt.Println(b.Build())
+					fmt.Println(b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()

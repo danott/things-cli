@@ -50,7 +50,7 @@ func newTodoUpdateCmd() *cobra.Command {
 				}
 				b := things.JSONCommand(payload, token, false)
 				if flagDryRun {
-					fmt.Println(b.Build())
+					fmt.Println(b.Redacted())
 					return nil
 				}
 				return b.Open()
@@ -58,7 +58,7 @@ func newTodoUpdateCmd() *cobra.Command {
 
 			b := things.UpdateTodo(args[0], token, opts)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

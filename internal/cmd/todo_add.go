@@ -36,7 +36,7 @@ func newTodoAddCmd() *cobra.Command {
 				}
 				b := things.AddTodo(title, editedOpts)
 				if flagDryRun {
-					fmt.Println(b.Build())
+					fmt.Println(b.Redacted())
 					return nil
 				}
 				return b.Open()
@@ -47,7 +47,7 @@ func newTodoAddCmd() *cobra.Command {
 			}
 			b := things.AddTodo(args[0], opts)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

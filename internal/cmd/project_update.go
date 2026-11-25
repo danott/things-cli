@@ -26,7 +26,7 @@ func newProjectUpdateCmd() *cobra.Command {
 
 			b := things.UpdateProject(args[0], token, opts)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

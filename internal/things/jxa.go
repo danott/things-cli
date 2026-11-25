@@ -59,6 +59,18 @@ func RunAppleScript(script string) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
+// AppleScript is a script for osascript -e. Builders return it so a
+// --dry-run can print exactly what Run would execute.
+type AppleScript string
+
+func (s AppleScript) String() string { return string(s) }
+
+// Run executes the script.
+func (s AppleScript) Run() error {
+	_, err := RunAppleScript(string(s))
+	return err
+}
+
 // ListTodos returns todos from a named Things list.
 func ListTodos(listName string) ([]Todo, error) {
 	script := fmt.Sprintf(listTodosScript, escapeJS(listName))
@@ -169,108 +181,94 @@ func ListTags() ([]Tag, error) {
 	return tags, nil
 }
 
-// CreateTag creates a new tag via AppleScript.
-func CreateTag(name string, parentTag string) error {
+// CreateTag returns the AppleScript that creates a new tag.
+func CreateTag(name string, parentTag string) AppleScript {
 	if parentTag != "" {
 		script := fmt.Sprintf(`tell application "Things3" to make new tag with properties {name:"%s", parent tag:tag "%s"}`,
 			escapeJS(name), escapeJS(parentTag))
-		_, err := RunAppleScript(script)
-		return err
+		return AppleScript(script)
 	}
 	script := fmt.Sprintf(`tell application "Things3" to make new tag with properties {name:"%s"}`, escapeJS(name))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// RenameTag renames a tag via AppleScript.
-func RenameTag(oldName, newName string) error {
+// RenameTag returns the AppleScript that renames a tag.
+func RenameTag(oldName, newName string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set name of tag "%s" to "%s"`,
 		escapeJS(oldName), escapeJS(newName))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// DeleteTag deletes a tag via AppleScript.
-func DeleteTag(name string) error {
+// DeleteTag returns the AppleScript that deletes a tag.
+func DeleteTag(name string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to delete tag "%s"`, escapeJS(name))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// CreateArea creates a new area via AppleScript.
-func CreateArea(name string) error {
+// CreateArea returns the AppleScript that creates a new area.
+func CreateArea(name string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to make new area with properties {name:"%s"}`, escapeJS(name))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// RenameArea renames an area via AppleScript.
-func RenameArea(oldName, newName string) error {
+// RenameArea returns the AppleScript that renames an area.
+func RenameArea(oldName, newName string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set name of area "%s" to "%s"`,
 		escapeJS(oldName), escapeJS(newName))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// DeleteArea deletes an area via AppleScript.
-func DeleteArea(name string) error {
+// DeleteArea returns the AppleScript that deletes an area.
+func DeleteArea(name string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to delete area "%s"`, escapeJS(name))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// CompleteProject marks a project as completed via AppleScript.
-func CompleteProject(id string) error {
+// CompleteProject returns the AppleScript that marks a project as completed.
+func CompleteProject(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set status of project id "%s" to completed`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// CancelProject marks a project as canceled via AppleScript.
-func CancelProject(id string) error {
+// CancelProject returns the AppleScript that marks a project as canceled.
+func CancelProject(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set status of project id "%s" to canceled`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// DeleteProject moves a project to Trash via AppleScript.
-func DeleteProject(id string) error {
+// DeleteProject returns the AppleScript that moves a project to Trash.
+func DeleteProject(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to delete project id "%s"`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// CompleteTodo marks a todo as completed via AppleScript.
-func CompleteTodo(id string) error {
+// CompleteTodo returns the AppleScript that marks a todo as completed.
+func CompleteTodo(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set status of to do id "%s" to completed`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// CancelTodo marks a todo as canceled via AppleScript.
-func CancelTodo(id string) error {
+// CancelTodo returns the AppleScript that marks a todo as canceled.
+func CancelTodo(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to set status of to do id "%s" to canceled`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
-// DeleteTodo moves a todo to Trash via AppleScript.
-func DeleteTodo(id string) error {
+// DeleteTodo returns the AppleScript that moves a todo to Trash.
+func DeleteTodo(id string) AppleScript {
 	script := fmt.Sprintf(`tell application "Things3" to delete to do id "%s"`, escapeJS(id))
-	_, err := RunAppleScript(script)
-	return err
+	return AppleScript(script)
 }
 
 // LogCompletedScript is the AppleScript LogCompleted runs: Things' own
 // "log completed now" command, the same as Items > Log Completed.
-const LogCompletedScript = `tell application "Things3" to log completed now`
+const LogCompletedScript AppleScript = `tell application "Things3" to log completed now`
 
 // LogCompleted moves completed and canceled items to the Logbook now. It
 // advances TMSettings.manualLogDate, the cutoff the DB reads use to tell
 // logged items from completed-but-unlogged ones.
 func LogCompleted() error {
-	_, err := RunAppleScript(LogCompletedScript)
-	return err
+	return LogCompletedScript.Run()
 }
 
 // GetThingsVersion returns the Things app version.

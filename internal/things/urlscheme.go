@@ -1,9 +1,11 @@
 package things
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -53,11 +55,53 @@ func (b *URLBuilder) SetStatus(s *Status) *URLBuilder {
 }
 
 func (b *URLBuilder) Build() string {
-	u := fmt.Sprintf("things:///%s", b.command)
-	if encoded := b.params.Encode(); encoded != "" {
+	return buildURL(b.command, b.params)
+}
+
+// Redacted is Build with the auth token's value replaced by REDACTED, for
+// printing a URL (--dry-run) without leaking the token.
+func (b *URLBuilder) Redacted() string {
+	if b.params.Get("auth-token") == "" {
+		return b.Build()
+	}
+	params := url.Values{}
+	for k, v := range b.params {
+		params[k] = v
+	}
+	params.Set("auth-token", "REDACTED")
+	return buildURL(b.command, params)
+}
+
+func buildURL(command string, params url.Values) string {
+	u := fmt.Sprintf("things:///%s", command)
+	if encoded := params.Encode(); encoded != "" {
 		u += "?" + strings.ReplaceAll(encoded, "+", "%20")
 	}
 	return u
+}
+
+// JSONHasUpdate reports whether a things:///json payload has a top-level
+// item with "operation": "update", the only kind that needs the auth token.
+func JSONHasUpdate(data string) bool {
+	var items []struct {
+		Operation string `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(data), &items); err != nil {
+		return false
+	}
+	for _, it := range items {
+		if it.Operation == "update" {
+			return true
+		}
+	}
+	return false
+}
+
+var authTokenParam = regexp.MustCompile(`auth-token=[^&\s]*`)
+
+// RedactAuthToken replaces every auth-token value in s with REDACTED.
+func RedactAuthToken(s string) string {
+	return authTokenParam.ReplaceAllString(s, "auth-token=REDACTED")
 }
 
 func (b *URLBuilder) Open() error {
@@ -71,7 +115,7 @@ func (b *URLBuilder) OpenForeground() error {
 func OpenURL(thingsURL string) error {
 	cmd := exec.Command("open", "-g", thingsURL)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("open URL: %s: %w", strings.TrimSpace(string(out)), err)
+		return fmt.Errorf("open URL: %s: %w", RedactAuthToken(strings.TrimSpace(string(out))), err)
 	}
 	return nil
 }
@@ -79,7 +123,7 @@ func OpenURL(thingsURL string) error {
 func OpenURLForeground(thingsURL string) error {
 	cmd := exec.Command("open", thingsURL)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("open URL: %s: %w", strings.TrimSpace(string(out)), err)
+		return fmt.Errorf("open URL: %s: %w", RedactAuthToken(strings.TrimSpace(string(out))), err)
 	}
 	return nil
 }

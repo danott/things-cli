@@ -79,7 +79,7 @@ Key details:
 - `"completed": true` marks an item done; omit the field (or `false`) for open items
 - You must include **every** checklist item — this is a full replacement, not a patch
 - Use `--file` instead of `--data` when titles contain backticks or special characters
-- Use `--dry-run` to preview the URL without executing
+- Use `--dry-run` to preview the URL without executing; it prints the auth token as `REDACTED`, so the preview is safe to share
 - The `things json` command auto-injects the auth token
 
 ## Logbook Markdown

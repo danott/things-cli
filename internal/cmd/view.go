@@ -33,7 +33,7 @@ func newViewCmd(name string) *cobra.Command {
 				}
 				b := things.ShowList(showID)
 				if flagDryRun {
-					fmt.Println(b.Build())
+					fmt.Println(b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()

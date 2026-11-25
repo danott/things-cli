@@ -26,7 +26,7 @@ func newTodoDuplicateCmd() *cobra.Command {
 			opts.Duplicate = true
 			b := things.UpdateTodo(args[0], token, opts)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

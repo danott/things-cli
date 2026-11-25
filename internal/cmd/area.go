@@ -61,11 +61,7 @@ func newAreaAddCmd() *cobra.Command {
 		Short: "Create a new area",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: make new area {name:%q}\n", args[0])
-				return nil
-			}
-			return things.CreateArea(args[0])
+			return runScript(things.CreateArea(args[0]))
 		},
 	}
 }
@@ -76,11 +72,7 @@ func newAreaRenameCmd() *cobra.Command {
 		Short: "Rename an area",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: set name of area %q to %q\n", args[0], args[1])
-				return nil
-			}
-			return things.RenameArea(args[0], args[1])
+			return runScript(things.RenameArea(args[0], args[1]))
 		},
 	}
 }
@@ -91,11 +83,7 @@ func newAreaDeleteCmd() *cobra.Command {
 		Short: "Delete an area",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: delete area %q\n", args[0])
-				return nil
-			}
-			return things.DeleteArea(args[0])
+			return runScript(things.DeleteArea(args[0]))
 		},
 	}
 }

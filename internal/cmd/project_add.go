@@ -17,7 +17,7 @@ func newProjectAddCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			b := things.AddProject(args[0], opts)
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()

@@ -30,7 +30,7 @@ func newTodoShowCmd() *cobra.Command {
 				}
 				b := things.ShowItem(todo.ID)
 				if flagDryRun {
-					fmt.Println(b.Build())
+					fmt.Println(b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()

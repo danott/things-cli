@@ -40,7 +40,7 @@ These flags work on every command:
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run` | Print the action (URL or AppleScript) without executing it |
+| `--dry-run` | Print the exact URL or AppleScript without executing it; the auth token shows as `REDACTED` |
 | `--json` | Output as JSON (on read commands) |
 | `--md` | Output as Markdown (on read commands) |
 

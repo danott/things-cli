@@ -20,7 +20,7 @@ func newTodoIncompleteCmd() *cobra.Command {
 			}
 			b := things.UpdateTodo(args[0], token, things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusOpen)})
 			if flagDryRun {
-				fmt.Println(b.Build())
+				fmt.Println(b.Redacted())
 				return nil
 			}
 			return b.Open()
@@ -36,11 +36,7 @@ func newTodoCompleteCmd() *cobra.Command {
 		Short: "Mark a todo as completed",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: set status of to do id \"%s\" to completed\n", args[0])
-				return nil
-			}
-			return things.CompleteTodo(args[0])
+			return runScript(things.CompleteTodo(args[0]))
 		},
 	}
 }
@@ -51,11 +47,7 @@ func newTodoCancelCmd() *cobra.Command {
 		Short: "Mark a todo as canceled",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: set status of to do id \"%s\" to canceled\n", args[0])
-				return nil
-			}
-			return things.CancelTodo(args[0])
+			return runScript(things.CancelTodo(args[0]))
 		},
 	}
 }
@@ -66,11 +58,7 @@ func newTodoDeleteCmd() *cobra.Command {
 		Short: "Move a todo to Trash",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagDryRun {
-				fmt.Printf("AppleScript: delete to do id \"%s\"\n", args[0])
-				return nil
-			}
-			return things.DeleteTodo(args[0])
+			return runScript(things.DeleteTodo(args[0]))
 		},
 	}
 }

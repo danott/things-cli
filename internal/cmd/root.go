@@ -83,3 +83,13 @@ func Execute(version string) {
 		os.Exit(1)
 	}
 }
+
+// runScript prints s under --dry-run, exactly as osascript would get it,
+// and runs it otherwise.
+func runScript(s things.AppleScript) error {
+	if flagDryRun {
+		fmt.Println(s)
+		return nil
+	}
+	return s.Run()
+}
