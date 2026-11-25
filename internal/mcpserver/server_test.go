@@ -82,6 +82,7 @@ func (f *fakeThings) open(raw string) error {
 					Attributes struct {
 						Title     string `json:"title"`
 						Completed bool   `json:"completed"`
+						Canceled  bool   `json:"canceled"`
 					} `json:"attributes"`
 				} `json:"checklist-items"`
 			} `json:"attributes"`
@@ -127,7 +128,9 @@ func (f *fakeThings) open(raw string) error {
 			t.ChecklistItems = nil
 			for _, item := range c.Attributes.Checklist {
 				status := things.StatusOpen
-				if item.Attributes.Completed {
+				if item.Attributes.Canceled {
+					status = things.StatusCanceled
+				} else if item.Attributes.Completed {
 					status = things.StatusCompleted
 				}
 				t.ChecklistItems = append(t.ChecklistItems, things.ChecklistItem{Name: item.Attributes.Title, Status: status})
@@ -629,5 +632,30 @@ func TestListLogbookScopes(t *testing.T) {
 		if text, isErr := call(t, cs, "list_logbook", args); !isErr {
 			t.Errorf("%v: %s", args, text)
 		}
+	}
+}
+
+func TestWriteTodoKeepsCanceledItems(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "Trip", Status: things.StatusOpen, ChecklistItems: []things.ChecklistItem{
+		{Name: "Pack", Status: things.StatusCompleted}, {Name: "Rent car", Status: things.StatusCanceled}}})
+	cs := connect(t, f)
+	doc, _ := call(t, cs, "get_todo", map[string]any{"id": "a"})
+	doc = strings.Replace(doc, "# Trip", "# Road trip", 1)
+	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc}); isErr {
+		t.Fatal(text)
+	}
+	if !strings.Contains(f.opened[0], "%22canceled%22%3Atrue") {
+		t.Errorf("write didn't send canceled: %s", f.opened[0])
+	}
+	if got := f.todos["a"].ChecklistItems[1].Status; got != things.StatusCanceled {
+		t.Errorf("Rent car = %s", got)
+	}
+}
+
+func TestWriteTodoRefusesAnUnknownStatus(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	text, isErr := call(t, connect(t, f), "write_todo", map[string]any{"markdown": "---\nid: a\nstatus: done\n---\n\n# A\n"})
+	if !isErr || !strings.Contains(text, "open, completed or canceled") || len(f.opened) != 0 {
+		t.Errorf("status: done = %s (opened %v)", text, f.opened)
 	}
 }

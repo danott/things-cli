@@ -3,6 +3,7 @@ package things
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -11,8 +12,8 @@ import (
 // parsed from markdown. Used when the JSON command is needed to preserve
 // completion status on write.
 type ParsedChecklistItem struct {
-	Title     string
-	Completed bool
+	Title  string
+	Status Status // open, completed or canceled: `- [ ]`, `- [x]`, `- [-]`
 }
 
 // TodoToMarkdown renders a Todo as an editable markdown document.
@@ -60,20 +61,16 @@ func TodoToMarkdown(t *Todo) string {
 	// Title as H1
 	fmt.Fprintf(&b, "# %s\n", t.Name)
 
-	// Notes
+	// Notes, with task-list lines escaped so they stay notes
 	if t.Notes != "" {
-		fmt.Fprintf(&b, "\n%s\n", t.Notes)
+		fmt.Fprintf(&b, "\n%s\n", escapeTaskLines(t.Notes))
 	}
 
-	// Checklist items — [x] for completed, [ ] for open
+	// Checklist items: [ ] open, [x] completed, [-] canceled
 	if len(t.ChecklistItems) > 0 {
 		b.WriteString("\n")
 		for _, item := range t.ChecklistItems {
-			if item.Status == StatusCompleted {
-				fmt.Fprintf(&b, "- [x] %s\n", item.Name)
-			} else {
-				fmt.Fprintf(&b, "- [ ] %s\n", item.Name)
-			}
+			fmt.Fprintf(&b, "- [%s] %s\n", checkMark(item.Status), item.Name)
 		}
 	}
 
@@ -171,7 +168,7 @@ func CreateTodo(title string, opts AddTodoOptions, items []ParsedChecklistItem) 
 	finished := opts.Status != nil && *opts.Status != StatusOpen
 	ticked := false
 	for _, it := range items {
-		ticked = ticked || it.Completed
+		ticked = ticked || it.Status != StatusOpen && it.Status != ""
 	}
 	if !finished && !ticked {
 		return AddTodo(title, opts), nil
@@ -190,6 +187,7 @@ func BuildTodoCreateJSON(title string, opts AddTodoOptions, items []ParsedCheckl
 	type itemAttrs struct {
 		Title     string `json:"title"`
 		Completed bool   `json:"completed,omitempty"`
+		Canceled  bool   `json:"canceled,omitempty"`
 	}
 	type item struct {
 		Type       string    `json:"type"`
@@ -230,12 +228,13 @@ func BuildTodoCreateJSON(title string, opts AddTodoOptions, items []ParsedCheckl
 	if items == nil {
 		for _, t := range strings.Split(opts.ChecklistItems, "\n") {
 			if t = strings.TrimSpace(t); t != "" {
-				items = append(items, ParsedChecklistItem{Title: t})
+				items = append(items, ParsedChecklistItem{Title: t, Status: StatusOpen})
 			}
 		}
 	}
 	for _, it := range items {
-		a.ChecklistItems = append(a.ChecklistItems, item{Type: "checklist-item", Attributes: itemAttrs{Title: it.Title, Completed: it.Completed}})
+		a.ChecklistItems = append(a.ChecklistItems, item{Type: "checklist-item", Attributes: itemAttrs{
+			Title: it.Title, Completed: it.Status == StatusCompleted, Canceled: it.Status == StatusCanceled}})
 	}
 	payload, err := json.Marshal([]struct {
 		Type       string `json:"type"`
@@ -248,7 +247,9 @@ func BuildTodoCreateJSON(title string, opts AddTodoOptions, items []ParsedCheckl
 func ParseTodoMarkdownForUpdate(src string) (title string, opts UpdateTodoOptions, checklist []ParsedChecklistItem, err error) {
 	fm, body := SplitFrontmatter(src)
 	if fm != "" {
-		parseFrontmatterIntoUpdate(fm, &opts)
+		if err := parseFrontmatterIntoUpdate(fm, &opts); err != nil {
+			return "", opts, nil, err
+		}
 	}
 	title, notes, checklist := parseBody(body)
 	opts.Notes = notes
@@ -260,6 +261,10 @@ func ParseTodoMarkdownForUpdate(src string) (title string, opts UpdateTodoOption
 // SplitFrontmatter splits a document into frontmatter and body.
 // Frontmatter is the content between the first two --- delimiters.
 func SplitFrontmatter(src string) (frontmatter, body string) {
+	src = strings.ReplaceAll(src, "\r\n", "\n")
+	if strings.HasPrefix(src, "---\n---\n") {
+		return "", src[8:]
+	}
 	if !strings.HasPrefix(src, "---\n") {
 		return "", src
 	}
@@ -280,14 +285,12 @@ func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) error {
 		}
 		switch key {
 		case "status":
-			switch strings.ToLower(strings.TrimSpace(val)) {
-			case "", "open":
-			case "completed":
-				opts.Status = StatusPtr(StatusCompleted)
-			case "canceled", "cancelled":
-				opts.Status = StatusPtr(StatusCanceled)
-			default:
-				return fmt.Errorf("status %q must be open, completed or canceled", val)
+			st, err := parseStatus(val)
+			if err != nil {
+				return err
+			}
+			if st != nil && *st != StatusOpen {
+				opts.Status = st
 			}
 		case "completion-date":
 			completionDate = strings.TrimSpace(val)
@@ -320,7 +323,7 @@ func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) error {
 	return nil
 }
 
-func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) {
+func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) error {
 	for _, line := range strings.Split(fm, "\n") {
 		key, val, ok := parseFrontmatterLine(line)
 		if !ok {
@@ -328,16 +331,11 @@ func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) {
 		}
 		switch key {
 		case "status":
-			switch Status(val) {
-			case StatusCompleted:
-				opts.Status = StatusPtr(StatusCompleted)
-			case StatusCanceled:
-				opts.Status = StatusPtr(StatusCanceled)
-			default:
-				// "open" or any other value — mark as incomplete.
-				// completed=false works regardless of prior state (completed or canceled).
-				opts.Status = StatusPtr(StatusOpen)
+			st, err := parseStatus(val)
+			if err != nil {
+				return err
 			}
+			opts.Status = st
 		case "when":
 			opts.When = val
 		case "deadline":
@@ -354,6 +352,7 @@ func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) {
 			opts.HeadingID = val
 		}
 	}
+	return nil
 }
 
 func parseFrontmatterLine(line string) (key, val string, ok bool) {
@@ -395,6 +394,8 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 	type checklistItemAttrs struct {
 		Title     string `json:"title"`
 		Completed bool   `json:"completed,omitempty"`
+		// Canceled wins over completed in Things' JSON.
+		Canceled bool `json:"canceled,omitempty"`
 	}
 	type checklistItemObj struct {
 		Type       string             `json:"type"`
@@ -455,7 +456,7 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 	for _, item := range items {
 		attrs.ChecklistItems = append(attrs.ChecklistItems, checklistItemObj{
 			Type:       "checklist-item",
-			Attributes: checklistItemAttrs{Title: item.Title, Completed: item.Completed},
+			Attributes: checklistItemAttrs{Title: item.Title, Completed: item.Status == StatusCompleted, Canceled: item.Status == StatusCanceled},
 		})
 	}
 
@@ -476,23 +477,89 @@ func BuildTodoUpdateJSON(id string, opts UpdateTodoOptions, items []ParsedCheckl
 // Everything else (excluding the H1 line) is notes.
 func parseBody(body string) (title, notes string, checklist []ParsedChecklistItem) {
 	var noteLines []string
-
+	found := false
 	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "# ") && title == "" {
-			title = strings.TrimPrefix(line, "# ")
+		if !found && (strings.HasPrefix(line, "# ") || line == "#") {
+			title = strings.TrimPrefix(strings.TrimPrefix(line, "#"), " ")
+			found = true
 			continue
 		}
-		if strings.HasPrefix(line, "- [ ] ") {
-			checklist = append(checklist, ParsedChecklistItem{Title: strings.TrimPrefix(line, "- [ ] ")})
+		if m := checklistLine.FindStringSubmatch(line); m != nil {
+			checklist = append(checklist, ParsedChecklistItem{Title: m[2], Status: markStatus(m[1])})
 			continue
 		}
-		if strings.HasPrefix(line, "- [x] ") {
-			checklist = append(checklist, ParsedChecklistItem{Title: strings.TrimPrefix(line, "- [x] "), Completed: true})
-			continue
+		if escapedTaskLine.MatchString(line) {
+			line = line[1:] // one level of escaping off
 		}
 		noteLines = append(noteLines, line)
 	}
-
-	notes = strings.TrimSpace(strings.Join(noteLines, "\n"))
+	notes = trimBlankLines(strings.Join(noteLines, "\n"))
 	return title, notes, checklist
+}
+
+var (
+	checklistLine   = regexp.MustCompile(`^- \[([ xX-])\] (.*)$`)
+	taskLine        = regexp.MustCompile(`^\\*- \[[ xX-]\] `)
+	escapedTaskLine = regexp.MustCompile(`^\\+- \[[ xX-]\] `)
+)
+
+// escapeTaskLines puts a backslash before notes lines that would parse as
+// checklist items (or as already-escaped ones), so notes round-trip as
+// notes. parseBody takes one backslash off.
+func escapeTaskLines(notes string) string {
+	lines := strings.Split(notes, "\n")
+	for i, l := range lines {
+		if taskLine.MatchString(l) {
+			lines[i] = `\` + l
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// trimBlankLines drops blank lines at the start and end, keeping the first
+// line's indentation.
+func trimBlankLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func checkMark(s Status) string {
+	switch s {
+	case StatusCompleted:
+		return "x"
+	case StatusCanceled:
+		return "-"
+	}
+	return " "
+}
+
+func markStatus(mark string) Status {
+	switch mark {
+	case "x", "X":
+		return StatusCompleted
+	case "-":
+		return StatusCanceled
+	}
+	return StatusOpen
+}
+
+// parseStatus reads a status: value. Blank leaves the status alone (nil).
+func parseStatus(val string) (*Status, error) {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "":
+		return nil, nil
+	case "open":
+		return StatusPtr(StatusOpen), nil
+	case "completed":
+		return StatusPtr(StatusCompleted), nil
+	case "canceled", "cancelled":
+		return StatusPtr(StatusCanceled), nil
+	}
+	return nil, fmt.Errorf("status %q must be open, completed or canceled", val)
 }

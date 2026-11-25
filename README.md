@@ -204,10 +204,11 @@ list: Sprint 42
 Notes as freeform prose.
 
 - [ ] Gather W-2s
-- [ ] Fill out forms
+- [x] Fill out forms
+- [-] Mail it
 ```
 
-Frontmatter fields: `status`, `when`, `deadline`, `tags`, `list`, `list-id`, `heading`, `heading-id`, and on a new todo `completion-date`. A new todo with `status: completed` or `canceled`, or with `- [x]` items, is created that way (through a JSON create); `completion-date` takes the same forms as `--completed-at`. The body is free-form: the first `# H1` is the title, `- [ ]`/`- [x]` lines are checklist items, everything else is notes.
+Frontmatter fields: `status`, `when`, `deadline`, `tags`, `list`, `list-id`, `heading`, `heading-id`, and on a new todo `completion-date`. A new todo with `status: completed` or `canceled`, or with `- [x]` items, is created that way (through a JSON create); `completion-date` takes the same forms as `--completed-at`. The body is free-form: the first `# H1` is the title, `- [ ]` (open), `- [x]` (completed) and `- [-]` (canceled) lines are checklist items, and everything else is notes. A notes line that would read as a checklist item is written with a backslash, `\- [ ] like this`, and the backslash comes off when it's read back. `status:` must be `open`, `completed` or `canceled`.
 
 ### Update
 

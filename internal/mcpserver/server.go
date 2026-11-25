@@ -89,6 +89,10 @@ A todo is a Markdown document:
 
     - [ ] An open checklist item
     - [x] A completed checklist item
+    - [-] A canceled checklist item
+
+A notes line that would read as a checklist item is escaped with a backslash,
+as in \- [ ] not a checklist item.
 
 The lines after heading are for reading, printed only when set, and ignored on
 write; list-id and heading-id may replace list and heading. get_todo returns
@@ -537,7 +541,7 @@ type writeTodoIn struct {
 }
 
 func (s *server) writeTodo(ctx context.Context, _ *mcp.CallToolRequest, in writeTodoIn) (*mcp.CallToolResult, any, error) {
-	src := strings.ReplaceAll(in.Markdown, "\r\n", "\n")
+	src := in.Markdown // SplitFrontmatter takes care of CRLF
 	if id := frontmatterID(src); id != "" {
 		return s.updateTodo(ctx, id, src)
 	}
@@ -608,7 +612,7 @@ func matches(t *things.Todo, title string, opts things.UpdateTodoOptions, checkl
 	}
 	for i, item := range checklist {
 		got := t.ChecklistItems[i]
-		if got.Name != item.Title || (got.Status == things.StatusCompleted) != item.Completed {
+		if got.Name != item.Title || got.Status != item.Status {
 			return false
 		}
 	}

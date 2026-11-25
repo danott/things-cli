@@ -68,7 +68,7 @@ func TestTodoMarkdownRoundTripParsesHeading(t *testing.T) {
 	if opts.List != "Project One" || opts.Heading != "Heading One" {
 		t.Errorf("list/heading = %q/%q", opts.List, opts.Heading)
 	}
-	if len(checklist) != 2 || !checklist[0].Completed || checklist[1].Completed {
+	if len(checklist) != 2 || checklist[0].Status != StatusCompleted || checklist[1].Status != StatusOpen {
 		t.Errorf("checklist = %+v", checklist)
 	}
 }
@@ -209,5 +209,86 @@ func TestFullDocumentRoundTripsUnchanged(t *testing.T) {
 	}
 	if strings.Join(titles, "|") != "first|second" {
 		t.Errorf("checklist titles = %v", titles)
+	}
+}
+
+func TestRoundTripKeepsChecklistStatesAndNotes(t *testing.T) {
+	cases := map[string]*Todo{
+		"canceled items": {ID: "a", Name: "Trip", Status: StatusCompleted, ChecklistItems: []ChecklistItem{
+			{Name: "Pack", Status: StatusCompleted}, {Name: "Rent car", Status: StatusCanceled}, {Name: "Snacks", Status: StatusOpen}}},
+		"task list in notes": {ID: "b", Name: "Review", Status: StatusOpen,
+			Notes: "How it went:\n- [x] did it\n- [ ] follow up\n\\- [ ] already escaped"},
+		"empty title, heading in notes": {ID: "c", Name: "", Status: StatusOpen, Notes: "# Section\n\nBody"},
+		"indented first line":           {ID: "d", Name: "Code", Status: StatusOpen, Notes: "    indented code\nnext"},
+	}
+	for name, td := range cases {
+		t.Run(name, func(t *testing.T) {
+			title, opts, checklist, err := ParseTodoMarkdownForUpdate(TodoToMarkdown(td))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if title != td.Name || opts.Notes != td.Notes {
+				t.Errorf("title/notes = %q/%q, want %q/%q", title, opts.Notes, td.Name, td.Notes)
+			}
+			if len(checklist) != len(td.ChecklistItems) {
+				t.Fatalf("checklist = %+v", checklist)
+			}
+			for i, item := range td.ChecklistItems {
+				if checklist[i].Title != item.Name || checklist[i].Status != item.Status {
+					t.Errorf("item %d = %+v, want %s %s", i, checklist[i], item.Name, item.Status)
+				}
+			}
+		})
+	}
+}
+
+func TestCanceledItemsSendCanceled(t *testing.T) {
+	td := &Todo{ID: "a", Name: "Trip", Status: StatusOpen, ChecklistItems: []ChecklistItem{{Name: "Rent car", Status: StatusCanceled}}}
+	attrs := updateAttrs(t, TodoToMarkdown(td), td)
+	items := attrs["checklist-items"].([]any)
+	if got := items[0].(map[string]any)["attributes"].(map[string]any); got["canceled"] != true {
+		t.Errorf("item = %v", got)
+	}
+}
+
+func TestParseChecklistMarks(t *testing.T) {
+	_, _, checklist, err := ParseTodoMarkdownForUpdate("# T\n\n- [X] upper\n- [-] dropped\n- [x] done\n- [ ] open\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Status{StatusCompleted, StatusCanceled, StatusCompleted, StatusOpen}
+	for i, w := range want {
+		if checklist[i].Status != w {
+			t.Errorf("item %d = %s, want %s", i, checklist[i].Status, w)
+		}
+	}
+}
+
+func TestCRLFParsesLikeLF(t *testing.T) {
+	lf := "---\nid: a\nstatus: open\nwhen: 2026-11-30\ntags: x\n---\n\n# Title\n\nNotes\n\n- [x] one\n"
+	crlf := strings.ReplaceAll(lf, "\n", "\r\n")
+	t1, o1, c1, _ := ParseTodoMarkdownForUpdate(lf)
+	t2, o2, c2, _ := ParseTodoMarkdownForUpdate(crlf)
+	if t1 != t2 || o1.Notes != o2.Notes || o1.When != o2.When || o1.Tags != o2.Tags || len(c1) != len(c2) || t2 != "Title" {
+		t.Errorf("LF %q %+v %v\nCRLF %q %+v %v", t1, o1, c1, t2, o2, c2)
+	}
+	if title, _, _, _ := ParseTodoMarkdown("---\n---\n\n# Empty frontmatter\n"); title != "Empty frontmatter" {
+		t.Errorf("empty frontmatter title = %q", title)
+	}
+}
+
+func TestStatusValues(t *testing.T) {
+	for val, want := range map[string]Status{"open": StatusOpen, "Completed": StatusCompleted, " cancelled ": StatusCanceled, "canceled": StatusCanceled} {
+		_, opts, _, err := ParseTodoMarkdownForUpdate("---\nstatus: " + val + "\n---\n\n# T\n")
+		if err != nil || opts.Status == nil || *opts.Status != want {
+			t.Errorf("status %q = %v, %v; want %s", val, opts.Status, err, want)
+		}
+	}
+	if _, opts, _, err := ParseTodoMarkdownForUpdate("---\nstatus: \n---\n\n# T\n"); err != nil || opts.Status != nil {
+		t.Errorf("blank status = %v, %v", opts.Status, err)
+	}
+	_, _, _, err := ParseTodoMarkdownForUpdate("---\nstatus: done\n---\n\n# T\n")
+	if err == nil || !strings.Contains(err.Error(), "open, completed or canceled") {
+		t.Errorf("status: done = %v", err)
 	}
 }
