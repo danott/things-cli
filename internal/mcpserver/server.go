@@ -86,7 +86,9 @@ A todo is a Markdown document:
 get_todo returns one; write_todo takes one. To change a todo, get it, edit the
 document, and write the whole thing back: it replaces the todo's title, notes,
 tags and checklist, so anything you leave out is removed. Leave out id to
-create a todo instead. For small changes, append_note, add_tag, remove_tag and
+create a todo instead; a create honours status, completion-date (when it was
+finished: YYYY-MM-DD, RFC3339 or yesterday) and ticked items, to log work done
+without a todo. For small changes, append_note, add_tag, remove_tag and
 complete_todo change one thing and keep the rest.
 
 list_logbook returns what was finished over a horizon such as last-week or
@@ -570,7 +572,7 @@ func matches(t *things.Todo, title string, opts things.UpdateTodoOptions, checkl
 }
 
 func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResult, any, error) {
-	title, opts, err := things.ParseTodoMarkdown(src)
+	title, opts, items, err := things.ParseTodoMarkdown(src)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -580,7 +582,11 @@ func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResul
 	}
 	// Creation dates are whole-ish seconds; allow for rounding.
 	since := time.Now().Add(-2 * time.Second)
-	if err := s.Open(things.AddTodo(title, opts).Build()); err != nil {
+	b, err := things.CreateTodo(title, opts, items)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.Open(b.Build()); err != nil {
 		return nil, nil, err
 	}
 
@@ -603,10 +609,14 @@ func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResul
 	if err != nil {
 		return nil, nil, err
 	}
-	note := ""
+	var notes []string
 	if opts.List != "" && t.ProjectName != opts.List && t.AreaName != opts.List {
-		note = fmt.Sprintf("Note: Things has no project or area named %q, so this todo is in the Inbox.", opts.List)
+		notes = append(notes, fmt.Sprintf("Note: Things has no project or area named %q, so this todo is in the Inbox.", opts.List))
 	}
+	if want := things.StatusOpen; opts.Status != nil && *opts.Status != want && t.Status != *opts.Status {
+		notes = append(notes, fmt.Sprintf("Note: the document asked for status %s, but Things created it %s.", *opts.Status, t.Status))
+	}
+	note := strings.Join(notes, "\n")
 	return document(t, note), nil, nil
 }
 

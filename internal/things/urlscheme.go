@@ -143,6 +143,10 @@ func AddTodo(title string, opts AddTodoOptions) *URLBuilder {
 	b.Set("heading-id", opts.HeadingID)
 	b.SetBool("reveal", opts.Reveal)
 	b.SetBool("show-quick-entry", opts.ShowQuickEntry)
+	if opts.Status != nil && *opts.Status != StatusOpen {
+		b.SetStatus(opts.Status)
+		b.Set("completion-date", opts.CompletionDate)
+	}
 	return b
 }
 
@@ -158,6 +162,10 @@ type AddTodoOptions struct {
 	HeadingID      string
 	Reveal         bool
 	ShowQuickEntry bool
+	// Status makes the new todo completed or canceled; nil or open adds it
+	// open. CompletionDate is RFC3339 with a zone (CompletionDateParam).
+	Status         *Status
+	CompletionDate string
 }
 
 // UpdateTodo builds a things:///update URL.

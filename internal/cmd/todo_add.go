@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -9,8 +10,10 @@ import (
 
 func newTodoAddCmd() *cobra.Command {
 	var (
-		opts     things.AddTodoOptions
-		flagEdit bool
+		opts                        things.AddTodoOptions
+		flagEdit                    bool
+		flagCompleted, flagCanceled bool
+		flagCompletedAt             string
 	)
 
 	cmd := &cobra.Command{
@@ -27,14 +30,17 @@ func newTodoAddCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				title, editedOpts, err := things.ParseTodoMarkdown(src)
+				title, editedOpts, items, err := things.ParseTodoMarkdown(src)
 				if err != nil {
 					return err
 				}
 				if title == "" {
 					return fmt.Errorf("todo title is required")
 				}
-				b := things.AddTodo(title, editedOpts)
+				b, err := things.CreateTodo(title, editedOpts, items)
+				if err != nil {
+					return err
+				}
 				if flagDryRun {
 					fmt.Println(b.Redacted())
 					return nil
@@ -45,6 +51,24 @@ func newTodoAddCmd() *cobra.Command {
 			if len(args) == 0 {
 				return fmt.Errorf("title required (or use --edit)")
 			}
+			switch {
+			case flagCompleted:
+				opts.Status = things.StatusPtr(things.StatusCompleted)
+			case flagCanceled:
+				opts.Status = things.StatusPtr(things.StatusCanceled)
+			}
+			if flagCompletedAt != "" {
+				if opts.Status == nil {
+					return fmt.Errorf("--completed-at needs --completed or --canceled")
+				}
+				at, err := things.ParseCompletedAt(flagCompletedAt, time.Now())
+				if err != nil {
+					return err
+				}
+				opts.CompletionDate = things.CompletionDateParam(at)
+			}
+			// The add URL takes completed, canceled and a zoned
+			// completion-date too, with no auth token.
 			b := things.AddTodo(args[0], opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
@@ -66,6 +90,13 @@ func newTodoAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.HeadingID, "heading-id", "", "heading ID within a project")
 	cmd.Flags().BoolVar(&opts.Reveal, "reveal", false, "navigate to the created todo in Things")
 	cmd.Flags().BoolVar(&opts.ShowQuickEntry, "show-quick-entry", false, "show Quick Entry dialog instead of adding directly")
+	cmd.Flags().BoolVar(&flagCompleted, "completed", false, "add it already completed, to log work done without a todo")
+	cmd.Flags().BoolVar(&flagCanceled, "canceled", false, "add it already canceled")
+	cmd.Flags().StringVar(&flagCompletedAt, "completed-at", "", "when it was finished: YYYY-MM-DD, YYYY-MM-DDTHH:MM, RFC3339 or yesterday (local; a day alone means 12:00)")
+	cmd.MarkFlagsMutuallyExclusive("completed", "canceled")
+	cmd.MarkFlagsMutuallyExclusive("edit", "completed")
+	cmd.MarkFlagsMutuallyExclusive("edit", "canceled")
+	cmd.MarkFlagsMutuallyExclusive("edit", "completed-at")
 
 	return cmd
 }

@@ -172,6 +172,9 @@ things todo add "Buy milk" --dry-run        # print URL without opening
 things todo add "Task" --reveal             # navigate to the created todo in Things
 things todo add --show-quick-entry          # open Quick Entry dialog instead
 
+# Log work that was never captured, on the day it was done
+things todo add "Paired on release" --completed --completed-at 2026-11-20 --notes "Went well because..."
+
 # Open $EDITOR to compose the todo as markdown
 things todo add --edit
 things todo add "File taxes" --edit         # pre-populates the title
@@ -199,7 +202,7 @@ Notes as freeform prose.
 - [ ] Fill out forms
 ```
 
-Frontmatter fields: `when`, `deadline`, `tags`, `list`, `list-id`, `heading`, `heading-id`. The body is free-form: the first `# H1` is the title, `- [ ]`/`- [x]` lines are checklist items, everything else is notes.
+Frontmatter fields: `status`, `when`, `deadline`, `tags`, `list`, `list-id`, `heading`, `heading-id`, and on a new todo `completion-date`. A new todo with `status: completed` or `canceled`, or with `- [x]` items, is created that way (through a JSON create); `completion-date` takes the same forms as `--completed-at`. The body is free-form: the first `# H1` is the title, `- [ ]`/`- [x]` lines are checklist items, everything else is notes.
 
 ### Update
 

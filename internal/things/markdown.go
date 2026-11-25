@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ParsedChecklistItem holds a checklist item with its completion state as
@@ -87,7 +88,7 @@ func todoListName(t *Todo) string {
 // BlankTodoMarkdown returns a template for creating a new todo in the editor,
 // with title pre-filled (it may be empty).
 func BlankTodoMarkdown(title string) string {
-	return "---\nwhen: \ndeadline: \ntags: \nlist: \nheading: \n---\n\n# " + title + "\n"
+	return "---\nstatus: open\nwhen: \ndeadline: \ntags: \nlist: \nheading: \n---\n\n# " + title + "\n"
 }
 
 // OmitUnchangedTodoFields clears fields in opts that would restate the
@@ -121,15 +122,100 @@ func OmitUnchangedTodoFields(opts *UpdateTodoOptions, current *Todo) {
 
 // ParseTodoMarkdown parses an editor markdown document into a title and fields.
 // It returns the title and the notes/checklist/metadata extracted from the document.
-func ParseTodoMarkdown(src string) (title string, opts AddTodoOptions, err error) {
+// ParseTodoMarkdown reads a document for a new todo. A create honours
+// status and completion-date in the frontmatter and ticked checklist items;
+// items keeps each item's state for CreateTodo.
+func ParseTodoMarkdown(src string) (title string, opts AddTodoOptions, items []ParsedChecklistItem, err error) {
 	fm, body := SplitFrontmatter(src)
 	if fm != "" {
-		parseFrontmatterIntoAdd(fm, &opts)
+		if err := parseFrontmatterIntoAdd(fm, &opts); err != nil {
+			return "", opts, nil, err
+		}
 	}
 	title, notes, items := parseBody(body)
 	opts.Notes = notes
 	opts.ChecklistItems = ChecklistItemsString(items)
-	return title, opts, nil
+	return title, opts, items, nil
+}
+
+// CreateTodo returns the URL that creates a todo: the add URL, or a JSON
+// create when the todo is finished or has ticked checklist items, which the
+// add URL can't express. items may be nil when opts.ChecklistItems is used.
+func CreateTodo(title string, opts AddTodoOptions, items []ParsedChecklistItem) (*URLBuilder, error) {
+	finished := opts.Status != nil && *opts.Status != StatusOpen
+	ticked := false
+	for _, it := range items {
+		ticked = ticked || it.Completed
+	}
+	if !finished && !ticked {
+		return AddTodo(title, opts), nil
+	}
+	payload, err := BuildTodoCreateJSON(title, opts, items)
+	if err != nil {
+		return nil, err
+	}
+	return JSONCommand(payload, "", opts.Reveal), nil
+}
+
+// BuildTodoCreateJSON is a things:///json create for one todo. It needs no
+// auth token. The completion date must carry a zone: one without makes
+// Things drop the whole payload silently.
+func BuildTodoCreateJSON(title string, opts AddTodoOptions, items []ParsedChecklistItem) (string, error) {
+	type itemAttrs struct {
+		Title     string `json:"title"`
+		Completed bool   `json:"completed,omitempty"`
+	}
+	type item struct {
+		Type       string    `json:"type"`
+		Attributes itemAttrs `json:"attributes"`
+	}
+	type attrs struct {
+		Title          string   `json:"title"`
+		Notes          string   `json:"notes,omitempty"`
+		When           string   `json:"when,omitempty"`
+		Deadline       string   `json:"deadline,omitempty"`
+		Tags           []string `json:"tags,omitempty"`
+		List           string   `json:"list,omitempty"`
+		ListID         string   `json:"list-id,omitempty"`
+		Heading        string   `json:"heading,omitempty"`
+		HeadingID      string   `json:"heading-id,omitempty"`
+		Completed      bool     `json:"completed,omitempty"`
+		Canceled       bool     `json:"canceled,omitempty"`
+		CompletionDate string   `json:"completion-date,omitempty"`
+		ChecklistItems []item   `json:"checklist-items,omitempty"`
+	}
+	a := attrs{
+		Title: title, Notes: opts.Notes, When: opts.When, Deadline: opts.Deadline,
+		List: opts.List, ListID: opts.ListID, Heading: opts.Heading, HeadingID: opts.HeadingID,
+		CompletionDate: opts.CompletionDate,
+	}
+	if opts.Status != nil {
+		a.Completed = *opts.Status == StatusCompleted
+		a.Canceled = *opts.Status == StatusCanceled
+	}
+	if !a.Completed && !a.Canceled {
+		a.CompletionDate = ""
+	}
+	for _, t := range strings.Split(opts.Tags, ",") {
+		if tag := strings.TrimSpace(t); tag != "" {
+			a.Tags = append(a.Tags, tag)
+		}
+	}
+	if items == nil {
+		for _, t := range strings.Split(opts.ChecklistItems, "\n") {
+			if t = strings.TrimSpace(t); t != "" {
+				items = append(items, ParsedChecklistItem{Title: t})
+			}
+		}
+	}
+	for _, it := range items {
+		a.ChecklistItems = append(a.ChecklistItems, item{Type: "checklist-item", Attributes: itemAttrs{Title: it.Title, Completed: it.Completed}})
+	}
+	payload, err := json.Marshal([]struct {
+		Type       string `json:"type"`
+		Attributes attrs  `json:"attributes"`
+	}{{Type: "to-do", Attributes: a}})
+	return string(payload), err
 }
 
 // ParseTodoMarkdownForUpdate parses an editor markdown document into update options.
@@ -159,13 +245,26 @@ func SplitFrontmatter(src string) (frontmatter, body string) {
 	return rest[:end], rest[end+5:] // skip \n---\n
 }
 
-func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) {
+func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) error {
+	completionDate := ""
 	for _, line := range strings.Split(fm, "\n") {
 		key, val, ok := parseFrontmatterLine(line)
 		if !ok {
 			continue
 		}
 		switch key {
+		case "status":
+			switch strings.ToLower(strings.TrimSpace(val)) {
+			case "", "open":
+			case "completed":
+				opts.Status = StatusPtr(StatusCompleted)
+			case "canceled", "cancelled":
+				opts.Status = StatusPtr(StatusCanceled)
+			default:
+				return fmt.Errorf("status %q must be open, completed or canceled", val)
+			}
+		case "completion-date":
+			completionDate = strings.TrimSpace(val)
 		case "when":
 			opts.When = val
 		case "deadline":
@@ -182,6 +281,17 @@ func parseFrontmatterIntoAdd(fm string, opts *AddTodoOptions) {
 			opts.HeadingID = val
 		}
 	}
+	if completionDate != "" {
+		if opts.Status == nil {
+			return fmt.Errorf("completion-date needs status: completed or canceled")
+		}
+		at, err := ParseCompletedAt(completionDate, time.Now())
+		if err != nil {
+			return err
+		}
+		opts.CompletionDate = CompletionDateParam(at)
+	}
+	return nil
 }
 
 func parseFrontmatterIntoUpdate(fm string, opts *UpdateTodoOptions) {

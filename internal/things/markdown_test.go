@@ -164,7 +164,7 @@ func TestBlankTodoMarkdownRoundTripsHeading(t *testing.T) {
 	}
 	doc = strings.Replace(doc, "list: \n", "list: Project One\n", 1)
 	doc = strings.Replace(doc, "heading: \n", "heading: Heading One\n", 1)
-	title, opts, err := ParseTodoMarkdown(doc)
+	title, opts, _, err := ParseTodoMarkdown(doc)
 	if err != nil {
 		t.Fatal(err)
 	}

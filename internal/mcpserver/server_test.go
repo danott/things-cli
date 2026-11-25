@@ -72,9 +72,12 @@ func (f *fakeThings) open(raw string) error {
 		var cmds []struct {
 			ID         string `json:"id"`
 			Attributes struct {
-				Title     string   `json:"title"`
-				Notes     *string  `json:"notes"`
-				Tags      []string `json:"tags"`
+				Title          string   `json:"title"`
+				Notes          *string  `json:"notes"`
+				Tags           []string `json:"tags"`
+				Completed      bool     `json:"completed"`
+				Canceled       bool     `json:"canceled"`
+				CompletionDate string   `json:"completion-date"`
 				Checklist []struct {
 					Attributes struct {
 						Title     string `json:"title"`
@@ -86,7 +89,31 @@ func (f *fakeThings) open(raw string) error {
 		if err := json.Unmarshal([]byte(q.Get("data")), &cmds); err != nil {
 			return err
 		}
+		// A completion date without a zone makes Things drop the whole payload.
 		for _, c := range cmds {
+			if d := c.Attributes.CompletionDate; d != "" {
+				if _, err := time.Parse(time.RFC3339, d); err != nil {
+					return nil
+				}
+			}
+		}
+		for _, c := range cmds {
+			if c.ID == "" { // a create
+				now := time.Now()
+				c.ID = "new"
+				f.todos[c.ID] = &things.Todo{ID: c.ID, Status: things.StatusOpen, CreationDate: &now}
+				if c.Attributes.Completed || c.Attributes.Canceled {
+					stop := now
+					if at, err := time.Parse(time.RFC3339, c.Attributes.CompletionDate); err == nil && !at.After(now) {
+						stop = at
+					}
+					if c.Attributes.Completed {
+						f.todos[c.ID].Status, f.todos[c.ID].CompletionDate = things.StatusCompleted, &stop
+					} else {
+						f.todos[c.ID].Status, f.todos[c.ID].CancellationDate = things.StatusCanceled, &stop
+					}
+				}
+			}
 			t := f.todos[c.ID]
 			if c.Attributes.Title != "" {
 				t.Name = c.Attributes.Title
@@ -536,5 +563,49 @@ func TestCompleteTodoRefusesAFutureDate(t *testing.T) {
 	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
 	if text, isErr := call(t, connect(t, f), "complete_todo", map[string]any{"id": "a", "completed_at": "2999-01-01"}); !isErr || len(f.opened) != 0 {
 		t.Errorf("future date: %s, opened %v", text, f.opened)
+	}
+}
+
+func TestWriteTodoCreatesAFinishedTodo(t *testing.T) {
+	f := newFake()
+	doc := "---\nstatus: completed\ncompletion-date: 2026-11-20\n---\n\n# Paired on release\n\nWent well.\n\n- [x] already done\n- [ ] still open\n"
+	text, isErr := call(t, connect(t, f), "write_todo", map[string]any{"markdown": doc})
+	if isErr {
+		t.Fatal(text)
+	}
+	if len(f.opened) != 1 || !strings.HasPrefix(f.opened[0], "things:///json?") || strings.Contains(f.opened[0], "auth-token") {
+		t.Fatalf("opened %v, want one tokenless JSON create", f.opened)
+	}
+	if !strings.Contains(text, "status: completed") || !strings.Contains(text, "- [x] already done") || !strings.Contains(text, "- [ ] still open") {
+		t.Errorf("answer:\n%s", text)
+	}
+	if d := f.todos["new"].CompletionDate.Local().Format("2006-01-02"); d != "2026-11-20" {
+		t.Errorf("completion date = %s", d)
+	}
+}
+
+func TestWriteTodoCreatesAnOpenTodoThroughTheAddURL(t *testing.T) {
+	f := newFake()
+	if text, isErr := call(t, connect(t, f), "write_todo", map[string]any{"markdown": "---\nstatus: open\n---\n\n# Plain\n\n- [ ] one\n"}); isErr {
+		t.Fatal(text)
+	}
+	if len(f.opened) != 1 || !strings.HasPrefix(f.opened[0], "things:///add?") {
+		t.Errorf("opened %v", f.opened)
+	}
+}
+
+func TestWriteTodoRefusesABadCompletionDate(t *testing.T) {
+	f := newFake()
+	for _, doc := range []string{
+		"---\ncompletion-date: 2026-11-20\n---\n\n# No status\n",
+		"---\nstatus: completed\ncompletion-date: 2999-01-01\n---\n\n# Future\n",
+		"---\nstatus: done\n---\n\n# Bad status\n",
+	} {
+		if text, isErr := call(t, connect(t, f), "write_todo", map[string]any{"markdown": doc}); !isErr {
+			t.Errorf("%q: %s", doc, text)
+		}
+	}
+	if len(f.opened) != 0 {
+		t.Errorf("opened %v", f.opened)
 	}
 }
