@@ -22,7 +22,7 @@ Some files aren't gofmt-clean. Run `gofmt -w` only on the files you change, so c
 Three write/read paths, chosen deliberately:
 
 - **URL scheme** (`things:///` via `open -g`): preferred write path. Fast, officially supported by Things. Built in `internal/things/urlscheme.go`.
-- **JXA/AppleScript** (`osascript -l JavaScript`): fallback for operations the URL scheme doesn't support (area CRUD, tag CRUD, complete/cancel/delete). Built in `internal/things/jxa.go` with script templates in `jxa_scripts.go`.
+- **JXA/AppleScript** (`osascript -l JavaScript`): fallback for operations the URL scheme doesn't support (area CRUD, tag CRUD, complete/cancel/delete, log completed). Built in `internal/things/jxa.go` with script templates in `jxa_scripts.go`.
 - **SQLite** (read-only, `~7ms`): all reads. Never written to. The database lives in `~/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac`. Built in `internal/things/db.go`.
 
 **Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Managed in `internal/things/auth.go`.
@@ -36,7 +36,6 @@ Three write/read paths, chosen deliberately:
 - `internal/output/` — Shared formatting (plain text vs JSON).
 - `internal/mcpserver/` — MCP server behind `things mcp` (stdio). Reads from the DB, writes through the URL scheme, and waits for each write to appear in the DB before answering. Tests use a fake Store that applies the opened URLs.
 - `skills/work-things-project/` — Claude Code skill that drives the MCP tools; linked from `~/.claude/skills/`. Keep its tool names in step with the server.
-- `internal/tui/` — Bubbletea TUI (sidebar, todo list, detail view).
 
 ## Using the CLI to manage Things
 

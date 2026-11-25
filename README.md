@@ -63,10 +63,6 @@ things today --gui
 # Show todo IDs alongside titles
 things today --verbose
 
-# Interactive mode — navigate and act on todos in the terminal
-things today --interactive
-things today -i
-
 # Today morning/evening split
 things today --morning
 things today --evening
@@ -78,6 +74,14 @@ things logbook --since 2026-01-01
 things logbook --until 2026-03-01
 things logbook --since 2026-01-01 --until 2026-03-31
 things logbook --all
+```
+
+### Log completed items
+
+Things moves completed and canceled items to the Logbook on its own schedule. `things log-completed` does it now, like Items > Log Completed, by running `tell application "Things3" to log completed now`. `--dry-run` prints that script without running it.
+
+```bash
+things log-completed
 ```
 
 ### Logbook as Markdown
@@ -123,10 +127,6 @@ things logbook --md --all > "Things Logbook.md"
 things todo list --project "Website Redesign"
 things todo list --area "Work"
 things todo list --tag "Errands"
-
-# Interactive mode
-things todo list --project "Sprint 42" --interactive
-things todo list --project "Sprint 42" -i
 ```
 
 Exactly one of `--project`, `--area`, or `--tag` is required. Values can be a title or UUID.
@@ -333,43 +333,6 @@ Example — create a project with headings and todos in one shot:
   }
 ]
 ```
-
-## Custom actions
-
-Register custom keybindings for interactive mode via `~/.config/things-cli/config.toml`. By default, actions receive the selected todo as JSON on stdin.
-
-```toml
-[[actions]]
-key = "y"
-label = "view"
-command = "more"
-
-[[actions]]
-key = "p"
-label = "copy id"
-command = "pbcopy"
-input = "id"
-mode = "run"
-
-[[actions]]
-key = "s"
-label = "process"
-command = "my-script"
-input = "id"
-input_mode = "arg"
-args = ["--verbose"]
-# runs: my-script <todo-uuid> --verbose
-```
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `key` | yes | Single key to bind (must not conflict with built-in keys) |
-| `label` | no | Shown in the help bar |
-| `command` | yes | Executable to run |
-| `args` | no | Static arguments passed to the command |
-| `mode` | no | `exec` (default) takes over the terminal; `run` executes in the background and shows output in the status bar |
-| `input` | no | What to pass: `json` (default), `markdown`, or `id` |
-| `input_mode` | no | How to pass it: `stdin` (default) or `arg` (prepended to `args`) |
 
 ## MCP server
 

@@ -261,12 +261,15 @@ func DeleteTodo(id string) error {
 	return err
 }
 
-// LogCompleted triggers Things' "Log Completed" menu action via System Events.
-// This sets leavesTombstone=1 on completed items, moving them to the Logbook.
-// It does not steal focus from the current application.
+// LogCompletedScript is the AppleScript LogCompleted runs: Things' own
+// "log completed now" command, the same as Items > Log Completed.
+const LogCompletedScript = `tell application "Things3" to log completed now`
+
+// LogCompleted moves completed and canceled items to the Logbook now. It
+// advances TMSettings.manualLogDate, the cutoff the DB reads use to tell
+// logged items from completed-but-unlogged ones.
 func LogCompleted() error {
-	script := `tell application "System Events" to tell process "Things3" to click menu item "Log Completed" of menu "Items" of menu bar 1`
-	_, err := RunAppleScript(script)
+	_, err := RunAppleScript(LogCompletedScript)
 	return err
 }
 

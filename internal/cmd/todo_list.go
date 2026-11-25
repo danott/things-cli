@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/danott/things-cli/internal/config"
-	"github.com/danott/things-cli/internal/interactive"
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -13,7 +11,6 @@ import (
 
 func newTodoListCmd() *cobra.Command {
 	var flagProject, flagArea, flagTag string
-	var flagInteractive bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -41,47 +38,14 @@ func newTodoListCmd() *cobra.Command {
 				return err
 			}
 
-			var title, addList string
 			var loader func() ([]things.Todo, error)
 			switch {
 			case flagProject != "":
-				title = flagProject
-				addList = flagProject
 				loader = func() ([]things.Todo, error) { return db.ListProjectTodos(flagProject) }
 			case flagArea != "":
-				title = flagArea
-				addList = flagArea
 				loader = func() ([]things.Todo, error) { return db.ListAreaTodos(flagArea) }
 			case flagTag != "":
-				title = flagTag
 				loader = func() ([]things.Todo, error) { return db.ListTagTodos(flagTag) }
-			}
-
-			if flagInteractive {
-				authToken, err := things.ResolveAuthToken("")
-				if err != nil {
-					return err
-				}
-				cfg, err := config.Load()
-				if err != nil {
-					return err
-				}
-				var interactiveLoader func() ([]things.Todo, error)
-				switch {
-				case flagProject != "":
-					interactiveLoader = func() ([]things.Todo, error) {
-						return db.ListProjectTodosWithCompleted(flagProject)
-					}
-				case flagArea != "":
-					interactiveLoader = func() ([]things.Todo, error) {
-						return db.ListAreaTodosWithCompleted(flagArea)
-					}
-				case flagTag != "":
-					interactiveLoader = func() ([]things.Todo, error) {
-						return db.ListTagTodosWithCompleted(flagTag)
-					}
-				}
-				return interactive.RunWithLoader(db, title, "", interactiveLoader, authToken, cfg.Actions, addList)
 			}
 
 			todos, err := loader()
@@ -109,7 +73,6 @@ func newTodoListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagProject, "project", "", "filter by project title or ID")
 	cmd.Flags().StringVar(&flagArea, "area", "", "filter by area title or ID")
 	cmd.Flags().StringVar(&flagTag, "tag", "", "filter by tag title or ID")
-	cmd.Flags().BoolVarP(&flagInteractive, "interactive", "i", false, "interactive mode")
 
 	return cmd
 }

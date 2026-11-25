@@ -5,8 +5,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/danott/things-cli/internal/config"
-	"github.com/danott/things-cli/internal/interactive"
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -16,7 +14,6 @@ var views = []string{"inbox", "today", "upcoming", "anytime", "someday", "logboo
 
 func newViewCmd(name string) *cobra.Command {
 	var flagGUI bool
-	var flagInteractive bool
 	var flagVerbose bool
 
 	// View-specific flags
@@ -29,22 +26,6 @@ func newViewCmd(name string) *cobra.Command {
 		Use:   name,
 		Short: fmt.Sprintf("Show todos in %s", name),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if flagInteractive {
-				db, err := getDB()
-				if err != nil {
-					return err
-				}
-				authToken, err := things.ResolveAuthToken("")
-				if err != nil {
-					return err
-				}
-				cfg, err := config.Load()
-				if err != nil {
-					return err
-				}
-				return interactive.Run(db, name, authToken, cfg.Actions)
-			}
-
 			if flagGUI {
 				showID, err := output.ViewNameToShowID(name)
 				if err != nil {
@@ -111,7 +92,6 @@ func newViewCmd(name string) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().BoolVarP(&flagInteractive, "interactive", "i", false, "interactive mode")
 	cmd.Flags().BoolVarP(&flagVerbose, "verbose", "v", false, "show todo IDs")
 	cmd.Flags().BoolVar(&flagGUI, "gui", false, "navigate to the view in Things.app")
 

@@ -46,19 +46,3 @@ func Open(content string) (string, error) {
 	}
 	return string(result), nil
 }
-
-// TempFile creates a temp file with the given content and returns its path.
-// The caller is responsible for removing the file.
-func TempFile(content string) (string, error) {
-	f, err := os.CreateTemp("", "things-*.md")
-	if err != nil {
-		return "", fmt.Errorf("create temp file: %w", err)
-	}
-	if _, err := f.WriteString(content); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return "", fmt.Errorf("write temp file: %w", err)
-	}
-	f.Close()
-	return f.Name(), nil
-}

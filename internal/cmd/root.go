@@ -67,6 +67,7 @@ func NewRootCmd(version string) *cobra.Command {
 	addCmd(newProjectCmd(), "manage")
 	addCmd(newAreaCmd(), "manage")
 	addCmd(newTagCmd(), "manage")
+	addCmd(newLogCompletedCmd(), "manage")
 	addCmd(newJSONCmd(), "manage")
 	addCmd(newAuthCmd(), "manage")
 	addCmd(newMCPCmd(version), "manage")
