@@ -210,6 +210,8 @@ Notes as freeform prose.
 
 Frontmatter fields: `status`, `when`, `deadline`, `tags`, `list`, `list-id`, `heading`, `heading-id`, and on a new todo `completion-date`. A new todo with `status: completed` or `canceled`, or with `- [x]` items, is created that way (through a JSON create); `completion-date` takes the same forms as `--completed-at`. The body is free-form: the first `# H1` is the title, `- [ ]` (open), `- [x]` (completed) and `- [-]` (canceled) lines are checklist items, and everything else is notes. A notes line that would read as a checklist item is written with a backslash, `\- [ ] like this`, and the backslash comes off when it's read back. `status:` must be `open`, `completed` or `canceled`.
 
+With `todo update --edit`, only what you changed is sent; saving without edits prints "No changes" and touches nothing. A blank `deadline:` clears the deadline, a blank `when:` moves a dated todo to Anytime, and a frontmatter line you delete leaves that field alone. Editing any checklist item re-sends the whole checklist, which gives every item a new id and re-dates the ticked ones. On the flag path, `--deadline ""` and `--notes ""` clear those fields.
+
 ### Update
 
 Requires auth token.

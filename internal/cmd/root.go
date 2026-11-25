@@ -137,3 +137,13 @@ func resolveProject(titleOrID string) (string, error) {
 	}
 	return p.ID, nil
 }
+
+// clearEmptyFlags sends key= for each named flag given as "", which the
+// update command reads as "clear it" (--deadline "" removes the deadline).
+func clearEmptyFlags(cmd *cobra.Command, b *things.URLBuilder, names ...string) {
+	for _, name := range names {
+		if cmd.Flags().Changed(name) && cmd.Flags().Lookup(name).Value.String() == "" {
+			b.Clear(name)
+		}
+	}
+}

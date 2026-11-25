@@ -38,22 +38,28 @@ func newTodoUpdateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				_, editedOpts, checklist, err := things.ParseTodoMarkdownForUpdate(src)
+				change, _, err := things.DiffTodo(todo, src)
 				if err != nil {
 					return err
 				}
-				things.OmitUnchangedTodoFields(&editedOpts, todo)
-
-				payload, err := things.BuildTodoUpdateJSON(todo.ID, editedOpts, checklist)
-				if err != nil {
-					return err
-				}
-				b := things.JSONCommand(payload, token, false)
-				if flagDryRun {
-					fmt.Println(b.Redacted())
+				if change.Empty() {
+					fmt.Println("No changes")
 					return nil
 				}
-				return b.Open()
+				urls, err := change.URLs(token)
+				if err != nil {
+					return err
+				}
+				for _, b := range urls {
+					if flagDryRun {
+						fmt.Println(b.Redacted())
+						continue
+					}
+					if err := b.Open(); err != nil {
+						return err
+					}
+				}
+				return nil
 			}
 
 			db, err := getDB()
@@ -68,6 +74,7 @@ func newTodoUpdateCmd() *cobra.Command {
 				_, opts.AppendNotes = things.AppendedNotes(todo.Notes, opts.AppendNotes)
 			}
 			b := things.UpdateTodo(todo.ID, token, opts)
+			clearEmptyFlags(cmd, b, "deadline", "notes")
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil

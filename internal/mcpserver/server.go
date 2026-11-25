@@ -70,7 +70,7 @@ A todo is a Markdown document:
     id: <id>
     status: open | completed | canceled
     when: YYYY-MM-DD, today, evening, tomorrow, anytime or someday (blank: no start date)
-    deadline: YYYY-MM-DD
+    deadline: YYYY-MM-DD (blank: none) (blank: none)
     tags: Tag One, Tag Two
     list: <project or area name>
     heading: <heading within that project>
@@ -96,9 +96,13 @@ as in \- [ ] not a checklist item.
 
 The lines after heading are for reading, printed only when set, and ignored on
 write; list-id and heading-id may replace list and heading. get_todo returns
-one; write_todo takes one. To change a todo, get it, edit the
-document, and write the whole thing back: it replaces the todo's title, notes,
-tags and checklist, so anything you leave out is removed. Leave out id to
+one; write_todo takes one. To change a todo, get it, edit the document, and
+write the whole thing back. Only what differs from the todo is sent, so an
+unedited document changes nothing; notes or checklist lines you delete are
+removed, and a frontmatter key you leave out leaves that field alone. A blank
+deadline: clears the deadline, and a blank when: moves a dated todo to
+Anytime. Editing any checklist item re-sends the whole checklist, which gives
+every item a new id and re-dates the ticked ones. Leave out id to
 create a todo instead; a create honours status, completion-date (when it was
 finished: YYYY-MM-DD, RFC3339 or yesterday) and ticked items, to log work done
 without a todo. For small changes, append_note, add_tag, remove_tag and
@@ -175,7 +179,7 @@ func New(o Options) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "write_todo",
 		Description: "Writes a todo from a Markdown document, in the format get_todo returns. " +
-			"With an id in the frontmatter it replaces that todo's title, notes, tags and checklist; without one it creates a todo " +
+			"With an id in the frontmatter it changes what differs from that todo (title, notes, tags, checklist, status, dates, placement); without one it creates a todo " +
 			"(in the Inbox unless list names a project or area). Answers with the todo as Things now has it.",
 		Annotations: replacing,
 	}, s.writeTodo)
@@ -564,29 +568,31 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 	if err != nil {
 		return nil, nil, err
 	}
-	title, opts, checklist, err := things.ParseTodoMarkdownForUpdate(src)
+	change, title, err := things.DiffTodo(current, src)
 	if err != nil {
 		return nil, nil, err
 	}
 	if strings.TrimSpace(title) == "" {
 		return nil, nil, errors.New("the document needs a title: a line starting with \"# \"")
 	}
-	// An unedited when, list or heading would still reschedule or move it.
-	things.OmitUnchangedTodoFields(&opts, current)
-	payload, err := things.BuildTodoUpdateJSON(current.ID, opts, checklist)
-	if err != nil {
-		return nil, nil, err
+	// Only what differs is sent; an unedited document opens nothing.
+	if change.Empty() {
+		return document(current, ""), nil, nil
 	}
 	token, err := s.AuthToken()
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.Open(things.JSONCommand(payload, token, false).Build()); err != nil {
+	urls, err := change.URLs(token)
+	if err != nil {
 		return nil, nil, err
 	}
-	t, err := s.waitFor(ctx, current.ID, func(t *things.Todo) bool {
-		return matches(t, title, opts, checklist)
-	})
+	for _, b := range urls {
+		if err := s.Open(b.Build()); err != nil {
+			return nil, nil, err
+		}
+	}
+	t, err := s.waitFor(ctx, current.ID, change.Applied)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -594,29 +600,6 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 		return nil, nil, errors.New("Things didn't apply the change in time; get_todo shows what it has")
 	}
 	return document(t, ""), nil, nil
-}
-
-// matches reports whether a todo has what a document asked for.
-func matches(t *things.Todo, title string, opts things.UpdateTodoOptions, checklist []things.ParsedChecklistItem) bool {
-	if t.Name != strings.TrimSpace(title) || strings.TrimSpace(t.Notes) != strings.TrimSpace(opts.Notes) {
-		return false
-	}
-	if opts.Status != nil && t.Status != *opts.Status {
-		return false
-	}
-	have, want := splitTags(t.TagNames), splitTags(opts.Tags)
-	slices.Sort(have)
-	slices.Sort(want)
-	if !slices.Equal(have, want) || len(t.ChecklistItems) != len(checklist) {
-		return false
-	}
-	for i, item := range checklist {
-		got := t.ChecklistItems[i]
-		if got.Name != item.Title || got.Status != item.Status {
-			return false
-		}
-	}
-	return true
 }
 
 func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResult, any, error) {

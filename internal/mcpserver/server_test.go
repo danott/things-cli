@@ -56,6 +56,9 @@ func (f *fakeThings) open(raw string) error {
 			}
 			t.Notes += add
 		}
+		if q.Has("deadline") && q.Get("deadline") == "" {
+			t.DueDate = nil
+		}
 		if add := q.Get("add-tags"); add != "" {
 			t.TagNames = strings.Trim(t.TagNames+","+add, ",")
 		}
@@ -78,7 +81,8 @@ func (f *fakeThings) open(raw string) error {
 				Completed      bool     `json:"completed"`
 				Canceled       bool     `json:"canceled"`
 				CompletionDate string   `json:"completion-date"`
-				Checklist      []struct {
+				Deadline       string   `json:"deadline"`
+				Checklist      *[]struct {
 					Attributes struct {
 						Title     string `json:"title"`
 						Completed bool   `json:"completed"`
@@ -125,8 +129,14 @@ func (f *fakeThings) open(raw string) error {
 			if c.Attributes.Tags != nil {
 				t.TagNames = strings.Join(c.Attributes.Tags, ",")
 			}
+			if d, err := time.ParseInLocation("2006-01-02", c.Attributes.Deadline, time.Local); err == nil {
+				t.DueDate = &d
+			}
+			if c.Attributes.Checklist == nil {
+				continue // the write left the checklist alone
+			}
 			t.ChecklistItems = nil
-			for _, item := range c.Attributes.Checklist {
+			for _, item := range *c.Attributes.Checklist {
 				status := things.StatusOpen
 				if item.Attributes.Canceled {
 					status = things.StatusCanceled
@@ -640,7 +650,7 @@ func TestWriteTodoKeepsCanceledItems(t *testing.T) {
 		{Name: "Pack", Status: things.StatusCompleted}, {Name: "Rent car", Status: things.StatusCanceled}}})
 	cs := connect(t, f)
 	doc, _ := call(t, cs, "get_todo", map[string]any{"id": "a"})
-	doc = strings.Replace(doc, "# Trip", "# Road trip", 1)
+	doc = strings.Replace(doc, "# Trip", "# Road trip", 1) + "- [ ] Snacks\n"
 	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc}); isErr {
 		t.Fatal(text)
 	}
@@ -657,5 +667,36 @@ func TestWriteTodoRefusesAnUnknownStatus(t *testing.T) {
 	text, isErr := call(t, connect(t, f), "write_todo", map[string]any{"markdown": "---\nid: a\nstatus: done\n---\n\n# A\n"})
 	if !isErr || !strings.Contains(text, "open, completed or canceled") || len(f.opened) != 0 {
 		t.Errorf("status: done = %s (opened %v)", text, f.opened)
+	}
+}
+
+func TestWriteTodoSendsOnlyWhatChanged(t *testing.T) {
+	due := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	done := time.Now()
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusCompleted, CompletionDate: &done, Notes: "N", TagNames: "x",
+		DueDate: &due, ChecklistItems: []things.ChecklistItem{{Name: "one", Status: things.StatusCompleted}}})
+	cs := connect(t, f)
+	doc, _ := call(t, cs, "get_todo", map[string]any{"id": "a"})
+
+	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc}); isErr || len(f.opened) != 0 {
+		t.Fatalf("unedited write opened %v: %s", f.opened, text)
+	}
+
+	edited := strings.Replace(doc, "deadline: 2026-12-01", "deadline: 2026-12-24", 1)
+	text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": edited})
+	if isErr || !strings.Contains(text, "deadline: 2026-12-24") {
+		t.Fatalf("deadline change answered %s", text)
+	}
+	data, _ := url.Parse(f.opened[0])
+	if got := data.Query().Get("data"); !strings.Contains(got, `"deadline":"2026-12-24"`) ||
+		strings.Contains(got, "completed") || strings.Contains(got, "checklist") || strings.Contains(got, "notes") || strings.Contains(got, "tags") {
+		t.Errorf("sent %s", got)
+	}
+
+	cleared := strings.Replace(doc, "deadline: 2026-12-01", "deadline: ", 1)
+	cleared = strings.Replace(cleared, "deadline: 2026-12-24", "deadline: ", 1)
+	text, isErr = call(t, cs, "write_todo", map[string]any{"markdown": cleared})
+	if isErr || !strings.Contains(text, "deadline: \n") || !strings.Contains(f.opened[len(f.opened)-1], "deadline=&") && !strings.HasSuffix(f.opened[len(f.opened)-1], "deadline=") {
+		t.Errorf("clearing the deadline: %v\n%s", f.opened, text)
 	}
 }

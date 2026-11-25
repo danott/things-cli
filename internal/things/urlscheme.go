@@ -30,6 +30,13 @@ func (b *URLBuilder) Set(key, value string) *URLBuilder {
 	return b
 }
 
+// Clear sends key with an empty value, which the update command reads as
+// "remove this", e.g. deadline=.
+func (b *URLBuilder) Clear(key string) *URLBuilder {
+	b.params.Set(key, "")
+	return b
+}
+
 func (b *URLBuilder) SetBool(key string, value bool) *URLBuilder {
 	if value {
 		b.params.Set(key, "true")

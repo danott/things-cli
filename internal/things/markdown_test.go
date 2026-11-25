@@ -33,14 +33,16 @@ func headingTodo() *Todo {
 // fields, build JSON) and returns the attributes Things would receive.
 func updateAttrs(t *testing.T, doc string, current *Todo) map[string]any {
 	t.Helper()
-	_, opts, checklist, err := ParseTodoMarkdownForUpdate(doc)
+	change, _, err := DiffTodo(current, doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	OmitUnchangedTodoFields(&opts, current)
-	payload, err := BuildTodoUpdateJSON(current.ID, opts, checklist)
+	payload, err := change.JSON()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if payload == "" {
+		return map[string]any{}
 	}
 	var ops []struct {
 		Attributes map[string]any `json:"attributes"`
@@ -100,8 +102,8 @@ func TestUnchangedRoundTripDoesNotMove(t *testing.T) {
 					t.Errorf("unchanged document sends %s = %v", k, v)
 				}
 			}
-			if attrs["title"] != td.Name {
-				t.Errorf("title = %v", attrs["title"])
+			if len(attrs) != 0 {
+				t.Errorf("unchanged document sends %v", attrs)
 			}
 		})
 	}
@@ -202,12 +204,18 @@ func TestFullDocumentRoundTripsUnchanged(t *testing.T) {
 			t.Errorf("unchanged document sends %s = %v", k, v)
 		}
 	}
-	items, _ := attrs["checklist-items"].([]any)
+	if len(attrs) != 0 {
+		t.Errorf("unchanged document sends %v", attrs)
+	}
+
+	// An edited checklist goes whole, with each item's title as written.
+	doc = strings.Replace(doc, "- [ ] second", "- [ ] second, edited", 1)
+	items, _ := updateAttrs(t, doc, td)["checklist-items"].([]any)
 	var titles []string
 	for _, it := range items {
 		titles = append(titles, it.(map[string]any)["attributes"].(map[string]any)["title"].(string))
 	}
-	if strings.Join(titles, "|") != "first|second" {
+	if strings.Join(titles, "|") != "first|second, edited" {
 		t.Errorf("checklist titles = %v", titles)
 	}
 }
@@ -244,7 +252,8 @@ func TestRoundTripKeepsChecklistStatesAndNotes(t *testing.T) {
 
 func TestCanceledItemsSendCanceled(t *testing.T) {
 	td := &Todo{ID: "a", Name: "Trip", Status: StatusOpen, ChecklistItems: []ChecklistItem{{Name: "Rent car", Status: StatusCanceled}}}
-	attrs := updateAttrs(t, TodoToMarkdown(td), td)
+	doc := TodoToMarkdown(td) + "- [ ] Pack\n"
+	attrs := updateAttrs(t, doc, td)
 	items := attrs["checklist-items"].([]any)
 	if got := items[0].(map[string]any)["attributes"].(map[string]any); got["canceled"] != true {
 		t.Errorf("item = %v", got)
@@ -290,5 +299,47 @@ func TestStatusValues(t *testing.T) {
 	_, _, _, err := ParseTodoMarkdownForUpdate("---\nstatus: done\n---\n\n# T\n")
 	if err == nil || !strings.Contains(err.Error(), "open, completed or canceled") {
 		t.Errorf("status: done = %v", err)
+	}
+}
+
+func TestDiffTodo(t *testing.T) {
+	due := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	when := time.Date(2026, 11, 30, 0, 0, 0, 0, time.Local)
+	at := time.Now()
+	for _, st := range []Status{StatusOpen, StatusCompleted, StatusCanceled} {
+		td := &Todo{ID: "a", Name: "A", Status: st, Notes: "Notes  ", TagNames: "x, y", DueDate: &due, ActivationDate: &when,
+			ChecklistItems: []ChecklistItem{{Name: "one", Status: StatusCompleted}, {Name: "two", Status: StatusCanceled}}}
+		if st != StatusOpen {
+			td.CompletionDate = &at
+		}
+		c, _, err := DiffTodo(td, TodoToMarkdown(td))
+		if err != nil || !c.Empty() {
+			p, _ := c.JSON()
+			t.Errorf("unedited %s document sends %s (clear deadline %v), %v", st, p, c.ClearDeadline, err)
+		}
+	}
+
+	td := &Todo{ID: "a", Name: "A", Status: StatusOpen, DueDate: &due, ActivationDate: &when}
+	doc := TodoToMarkdown(td)
+	c, _, _ := DiffTodo(td, strings.Replace(doc, "deadline: 2026-12-01", "deadline: ", 1))
+	if !c.ClearDeadline || c.Deadline != "" {
+		t.Errorf("blank deadline: %+v", c)
+	}
+	urls, _ := c.URLs("tok")
+	if len(urls) != 1 || urls[0].Build() != "things:///update?auth-token=tok&deadline=&id=a" {
+		t.Errorf("clear URL = %v", urls)
+	}
+	c, _, _ = DiffTodo(td, strings.Replace(doc, "when: 2026-11-30", "when: ", 1))
+	if c.When != "anytime" {
+		t.Errorf("blank when on a dated todo sends %q", c.When)
+	}
+	someday := &Todo{ID: "s", Name: "S", Status: StatusOpen}
+	if c, _, _ := DiffTodo(someday, TodoToMarkdown(someday)); !c.Empty() {
+		t.Errorf("Someday todo's blank when sends %+v", c)
+	}
+	// A key the document leaves out leaves its field alone.
+	c, _, _ = DiffTodo(td, "---\nid: a\n---\n\n# A\n")
+	if !c.Empty() {
+		t.Errorf("missing keys changed %+v", c)
 	}
 }
