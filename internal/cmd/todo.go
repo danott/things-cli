@@ -13,6 +13,7 @@ func newTodoCmd() *cobra.Command {
 	cmd.AddCommand(newTodoListCmd())
 	cmd.AddCommand(newTodoShowCmd())
 	cmd.AddCommand(newTodoUpdateCmd())
+	cmd.AddCommand(newTodoNoteCmd())
 	cmd.AddCommand(newTodoCompleteCmd())
 	cmd.AddCommand(newTodoCancelCmd())
 	cmd.AddCommand(newTodoIncompleteCmd())

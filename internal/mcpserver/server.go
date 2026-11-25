@@ -620,12 +620,8 @@ func (s *server) appendNote(ctx context.Context, _ *mcp.CallToolRequest, in appe
 		return nil, nil, errors.New("nothing to append")
 	}
 	return s.update(ctx, in.ID, func(t *things.Todo) things.UpdateTodoOptions {
-		if strings.TrimSpace(t.Notes) == "" {
-			return things.UpdateTodoOptions{AppendNotes: text}
-		}
-		// Things puts a line break before appended notes; one more makes
-		// the blank line.
-		return things.UpdateTodoOptions{AppendNotes: "\n" + text}
+		_, appendValue := things.AppendedNotes(t.Notes, text)
+		return things.UpdateTodoOptions{AppendNotes: appendValue}
 	}, func(t *things.Todo) bool {
 		return strings.HasSuffix(strings.TrimSpace(t.Notes), text)
 	}, "Things didn't add the note in time")

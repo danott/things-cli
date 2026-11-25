@@ -24,11 +24,18 @@ func newProjectUpdateCmd() *cobra.Command {
 				return err
 			}
 
-			id, err := resolveProject(args[0])
+			db, err := getDB()
 			if err != nil {
 				return err
 			}
-			b := things.UpdateProject(id, token, opts)
+			project, err := db.GetProject(args[0])
+			if err != nil {
+				return err
+			}
+			if opts.AppendNotes != "" {
+				_, opts.AppendNotes = things.AppendedNotes(project.Notes, opts.AppendNotes)
+			}
+			b := things.UpdateProject(project.ID, token, opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil
@@ -40,7 +47,7 @@ func newProjectUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&authToken, "auth-token", "", "Things auth token (overrides env/keychain)")
 	cmd.Flags().StringVar(&opts.Title, "title", "", "new title")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "replace notes")
-	cmd.Flags().StringVar(&opts.AppendNotes, "append-notes", "", "append to notes")
+	cmd.Flags().StringVar(&opts.AppendNotes, "append-notes", "", "append a paragraph to the notes, after a blank line")
 	cmd.Flags().StringVar(&opts.PrependNotes, "prepend-notes", "", "prepend to notes")
 	cmd.Flags().StringVar(&opts.When, "when", "", "when to start")
 	cmd.Flags().StringVar(&opts.Deadline, "deadline", "", "deadline (YYYY-MM-DD)")
