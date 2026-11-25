@@ -92,9 +92,19 @@ Things moves completed and canceled items to the Logbook on its own schedule. `t
 things log-completed
 ```
 
+Every logbook format includes finished projects (`"isProject": true` in JSON) and checklists. Text groups items by day, newest first:
+
+```
+Sun 2026-11-22
+
+x Renew passport
+x Kitchen Remodel (project)
+- Plan the week
+```
+
 ### Logbook as Markdown
 
-`things logbook --md` writes the logbook in the same Markdown that Logbook, the Apple Reminders companion app, exports, so a Things history and a Reminders history can live side by side and be imported later. It includes finished projects and checklists, which the other formats leave out.
+`things logbook --md` writes the logbook in the same Markdown that Logbook, the Apple Reminders companion app, exports, so a Things history and a Reminders history can live side by side and be imported later.
 
 ```bash
 things logbook --md --all > "Things Logbook.md"

@@ -35,8 +35,7 @@ type Todo struct {
 	HeadingID        string          `json:"headingID,omitempty"`
 	HeadingName      string          `json:"headingName,omitempty"`
 	ChecklistItems   []ChecklistItem `json:"checklistItems,omitempty"`
-	// IsProject marks a completed or canceled project in a logbook that
-	// includes projects (LogbookOptions.IncludeProjects).
+	// IsProject marks a finished project among the logbook's todos.
 	IsProject bool `json:"isProject,omitempty"`
 }
 
@@ -46,9 +45,6 @@ type LogbookOptions struct {
 	Offset int
 	Since  *time.Time // inclusive
 	Until  *time.Time // exclusive: the start of the day after the last one
-	// IncludeProjects adds completed and canceled projects, as Things'
-	// Logbook shows them, and loads every todo's checklist items.
-	IncludeProjects bool
 }
 
 type Project struct {

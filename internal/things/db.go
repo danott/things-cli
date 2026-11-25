@@ -471,9 +471,9 @@ func (d *DB) GetTodo(titleOrID string) (*Todo, error) {
 	return todo, nil
 }
 
-// ListLogbook returns completed/canceled todos with pagination and date
-// filtering, newest first. With opts.IncludeProjects it also returns finished
-// projects and fills in checklist items.
+// ListLogbook returns completed and canceled todos and finished projects, as
+// Things' Logbook shows them, newest first, with checklist items filled in.
+// Offset and limit apply after the merge, so projects count toward them.
 func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 	limit := opts.Limit
 	if limit == 0 {
@@ -489,17 +489,6 @@ func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 	if opts.Until != nil {
 		filter += " AND t.stopDate < ?"
 		args = append(args, timeToUnix(*opts.Until))
-	}
-
-	if !opts.IncludeProjects {
-		query := todosQuery + " AND t.status IN (2, 3)" + filter +
-			" GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT ? OFFSET ?"
-		rows, err := d.db.Query(query, append(args, limit, opts.Offset)...)
-		if err != nil {
-			return nil, fmt.Errorf("query logbook: %w", err)
-		}
-		defer rows.Close()
-		return d.scanTodos(rows)
 	}
 
 	rows, err := d.db.Query(todosQuery+" AND t.status IN (2, 3)"+filter+" GROUP BY t.uuid", args...)

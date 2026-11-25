@@ -367,7 +367,7 @@ func (s *server) listLogbook(_ context.Context, _ *mcp.CallToolRequest, in listL
 		from, to = &start, &end
 	}
 
-	todos, err := s.Store.ListLogbook(things.LogbookOptions{Limit: -1, Since: from, Until: to, IncludeProjects: true})
+	todos, err := s.Store.ListLogbook(things.LogbookOptions{Limit: -1, Since: from, Until: to})
 	if err != nil {
 		return nil, nil, err
 	}

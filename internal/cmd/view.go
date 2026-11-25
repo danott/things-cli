@@ -92,9 +92,6 @@ func newViewCmd(name string) *cobra.Command {
 					opts.Limit = defaultLogbookLimit + 1
 					capped = true
 				}
-				// Markdown is Logbook's export format, which carries
-				// finished projects and checklists too.
-				opts.IncludeProjects = flagMarkdown && !flagJSON
 				todos, err = db.ListLogbook(opts)
 				if err == nil && capped && len(todos) > defaultLogbookLimit {
 					todos = todos[:defaultLogbookLimit]
@@ -133,6 +130,10 @@ func newViewCmd(name string) *cobra.Command {
 			}
 			if len(todos) == 0 {
 				fmt.Printf("No todos in %s.\n", name)
+				return nil
+			}
+			if name == "logbook" {
+				output.PrintLogbookText(os.Stdout, todos, flagVerbose)
 				return nil
 			}
 			output.PrintTodosText(os.Stdout, todos, flagVerbose)
