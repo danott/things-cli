@@ -24,6 +24,7 @@ func newViewCmd(name string) *cobra.Command {
 	var flagLimit, flagOffset int
 	var flagAll bool
 	var flagSince, flagUntil string
+	var flagProject, flagArea, flagTag, flagStatus string
 
 	cmd := &cobra.Command{
 		Use:   name,
@@ -66,6 +67,9 @@ func newViewCmd(name string) *cobra.Command {
 				opts, parseErr := buildLogbookOptions(flagLimit, flagOffset, flagSince, flagUntil)
 				if parseErr != nil {
 					return parseErr
+				}
+				if err := scopeLogbook(db, &opts, flagProject, flagArea, flagTag, flagStatus); err != nil {
+					return err
 				}
 				if horizon != "" {
 					start, end, label, err := things.ResolveHorizon(horizon, time.Now(), things.FirstWeekday())
@@ -157,6 +161,10 @@ func newViewCmd(name string) *cobra.Command {
 		cmd.Flags().IntVar(&flagLimit, "limit", 0, "max results (default: 50)")
 		cmd.Flags().IntVar(&flagOffset, "offset", 0, "skip first N results")
 		cmd.Flags().BoolVar(&flagAll, "all", false, "every result, ignoring --limit")
+		cmd.Flags().StringVar(&flagProject, "project", "", "only this project's todos (title or id), and the project itself")
+		cmd.Flags().StringVar(&flagArea, "area", "", "only this area's todos and projects, including todos in its projects (title or id)")
+		cmd.Flags().StringVar(&flagTag, "tag", "", "only items with this tag (title or id)")
+		cmd.Flags().StringVar(&flagStatus, "status", "", "only completed or canceled items")
 		cmd.Flags().StringVar(&flagSince, "since", "", "finished on or after this day or the start of this horizon; a range returns everything in it")
 		cmd.Flags().StringVar(&flagUntil, "until", "", "finished on or before this day or the end of this horizon; a range returns everything in it")
 	}
@@ -181,4 +189,40 @@ func buildLogbookOptions(limit, offset int, since, until string) (things.Logbook
 	}
 	opts.Since, opts.Until = from, to
 	return opts, nil
+}
+
+// scopeLogbook resolves --project, --area and --tag to ids, so an unknown
+// name is an error rather than an empty logbook, and reads --status.
+func scopeLogbook(db *things.DB, opts *things.LogbookOptions, project, area, tag, status string) error {
+	if project != "" {
+		p, err := db.GetProject(project)
+		if err != nil {
+			return err
+		}
+		opts.ProjectID = p.ID
+	}
+	if area != "" {
+		a, err := db.ResolveArea(area)
+		if err != nil {
+			return err
+		}
+		opts.AreaID = a.ID
+	}
+	if tag != "" {
+		t, err := db.ResolveTag(tag)
+		if err != nil {
+			return err
+		}
+		opts.TagID = t.ID
+	}
+	switch status {
+	case "":
+	case "completed":
+		opts.Status = things.StatusPtr(things.StatusCompleted)
+	case "canceled", "cancelled":
+		opts.Status = things.StatusPtr(things.StatusCanceled)
+	default:
+		return fmt.Errorf("--status must be completed or canceled, not %q", status)
+	}
+	return nil
 }

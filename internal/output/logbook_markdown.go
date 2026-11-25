@@ -30,8 +30,9 @@ import (
 //
 //   - Days are `## YYYY-MM-DD` headings in local time, newest first.
 //   - Completed items are `- [x]`, canceled ones `- [-]`.
-//   - Tags follow the title as hashtags, spaces turned into hyphens. A todo's
-//     project comes last, as a lowercase hyphenated hashtag.
+//   - Tags follow the title as hashtags, spaces turned into hyphens. The
+//     item's list comes last, as a lowercase hyphenated hashtag: a todo's
+//     project, or its area when it has no project; a project's area.
 //   - A `#` that starts a word in a title is escaped as `\#`, so it isn't read
 //     back as a tag.
 //   - Notes and checklists are paragraphs inside the item: a blank line, then
@@ -102,7 +103,11 @@ func logbookItemLine(t things.Todo) string {
 	for _, tag := range logbookTags(t.TagNames) {
 		line += " #" + strings.Join(strings.Fields(tag), "-")
 	}
-	if tag := Hashtag(t.ProjectName); tag != "" {
+	list := t.ProjectName
+	if list == "" {
+		list = t.AreaName
+	}
+	if tag := Hashtag(list); tag != "" {
 		line += " " + tag
 	}
 	return line

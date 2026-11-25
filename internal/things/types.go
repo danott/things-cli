@@ -45,6 +45,12 @@ type LogbookOptions struct {
 	Offset int
 	Since  *time.Time // inclusive
 	Until  *time.Time // exclusive: the start of the day after the last one
+	// Scope, by id; each narrows the rest. A project covers todos under its
+	// headings; an area covers its projects' todos too.
+	ProjectID string
+	AreaID    string
+	TagID     string
+	Status    *Status // StatusCompleted or StatusCanceled
 }
 
 type Project struct {

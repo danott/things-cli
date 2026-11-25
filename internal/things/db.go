@@ -130,6 +130,17 @@ const (
 	taskStatusCompleted = 3
 )
 
+func statusToDB(s Status) int {
+	switch s {
+	case StatusCompleted:
+		return taskStatusCompleted
+	case StatusCanceled:
+		return taskStatusCanceled
+	default:
+		return taskStatusOpen
+	}
+}
+
 func dbStatusToStatus(s int) Status {
 	switch s {
 	case taskStatusCompleted:
@@ -497,7 +508,29 @@ func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 		args = append(args, timeToUnix(*opts.Until))
 	}
 
-	rows, err := d.db.Query(todosQuery+" AND t.status IN (2, 3)"+filter+" GROUP BY t.uuid", args...)
+	todoFilter, todoArgs := filter, append([]interface{}{}, args...)
+	projectFilter, projectArgs := filter, append([]interface{}{}, args...)
+	scope := func(todo, project string, arg interface{}) {
+		todoFilter += todo
+		todoArgs = append(todoArgs, arg)
+		projectFilter += project
+		projectArgs = append(projectArgs, arg)
+	}
+	const hasTag = " AND EXISTS (SELECT 1 FROM TMTaskTag x WHERE x.tasks = t.uuid AND x.tags = ?)"
+	if opts.ProjectID != "" {
+		scope(" AND COALESCE(p.uuid, hp.uuid) = ?", " AND t.uuid = ?", opts.ProjectID)
+	}
+	if opts.AreaID != "" {
+		scope(" AND COALESCE(t.area, p.area, hp.area) = ?", " AND t.area = ?", opts.AreaID)
+	}
+	if opts.TagID != "" {
+		scope(hasTag, hasTag, opts.TagID)
+	}
+	if opts.Status != nil {
+		scope(" AND t.status = ?", " AND t.status = ?", statusToDB(*opts.Status))
+	}
+
+	rows, err := d.db.Query(todosQuery+" AND t.status IN (2, 3)"+todoFilter+" GROUP BY t.uuid", todoArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("query logbook: %w", err)
 	}
@@ -515,7 +548,7 @@ func (d *DB) ListLogbook(opts LogbookOptions) ([]Todo, error) {
 		todos[i].ChecklistItems = checklists[todos[i].ID]
 	}
 
-	projects, err := d.listFinishedProjects(filter, args)
+	projects, err := d.listFinishedProjects(projectFilter, projectArgs)
 	if err != nil {
 		return nil, err
 	}

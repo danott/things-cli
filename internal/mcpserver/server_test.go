@@ -78,7 +78,7 @@ func (f *fakeThings) open(raw string) error {
 				Completed      bool     `json:"completed"`
 				Canceled       bool     `json:"canceled"`
 				CompletionDate string   `json:"completion-date"`
-				Checklist []struct {
+				Checklist      []struct {
 					Attributes struct {
 						Title     string `json:"title"`
 						Completed bool   `json:"completed"`
@@ -175,6 +175,9 @@ func (f *fakeThings) ListLogbook(opts things.LogbookOptions) ([]things.Todo, err
 			stop = t.CancellationDate
 		}
 		if stop == nil || (opts.Since != nil && stop.Before(*opts.Since)) || (opts.Until != nil && !stop.Before(*opts.Until)) {
+			continue
+		}
+		if (opts.Status != nil && t.Status != *opts.Status) || (opts.ProjectID != "" && t.ProjectID != opts.ProjectID) {
 			continue
 		}
 		todos = append(todos, *t)
@@ -607,5 +610,24 @@ func TestWriteTodoRefusesABadCompletionDate(t *testing.T) {
 	}
 	if len(f.opened) != 0 {
 		t.Errorf("opened %v", f.opened)
+	}
+}
+
+func TestListLogbookScopes(t *testing.T) {
+	f, now := logbookFake(0, "2026-11-24", "2026-11-23", "2026-11-22")
+	f.todos["t0"].ProjectID = "p1"
+	cs := connectAt(t, f, now)
+	text, _ := call(t, cs, "list_logbook", map[string]any{"horizon": "this-week", "project": "Work"})
+	if !strings.HasPrefix(text, "1 finished") {
+		t.Errorf("project scope: %.80s", text)
+	}
+	text, _ = call(t, cs, "list_logbook", map[string]any{"horizon": "this-month", "status": "canceled"})
+	if !strings.HasPrefix(text, "1 finished (0 completed, 1 canceled)") {
+		t.Errorf("status scope: %.80s", text)
+	}
+	for _, args := range []map[string]any{{"project": "Nope"}, {"area": "Nope"}, {"tag": "Nope"}, {"status": "done"}} {
+		if text, isErr := call(t, cs, "list_logbook", args); !isErr {
+			t.Errorf("%v: %s", args, text)
+		}
 	}
 }

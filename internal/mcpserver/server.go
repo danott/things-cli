@@ -370,6 +370,10 @@ type listLogbookIn struct {
 	Since        string `json:"since,omitempty" jsonschema:"first day, YYYY-MM-DD"`
 	Until        string `json:"until,omitempty" jsonschema:"last day, YYYY-MM-DD"`
 	IncludeNotes *bool  `json:"include_notes,omitempty" jsonschema:"include notes (default true); false fits more days"`
+	Project      string `json:"project,omitempty" jsonschema:"only this project's todos and the project itself (name or id)"`
+	Area         string `json:"area,omitempty" jsonschema:"only this area's todos and projects, its projects' todos included (name or id)"`
+	Tag          string `json:"tag,omitempty" jsonschema:"only items with this tag (name or id)"`
+	Status       string `json:"status,omitempty" jsonschema:"completed or canceled"`
 }
 
 func (s *server) listLogbook(_ context.Context, _ *mcp.CallToolRequest, in listLogbookIn) (*mcp.CallToolResult, any, error) {
@@ -396,7 +400,38 @@ func (s *server) listLogbook(_ context.Context, _ *mcp.CallToolRequest, in listL
 		from, to = &start, &end
 	}
 
-	todos, err := s.Store.ListLogbook(things.LogbookOptions{Limit: -1, Since: from, Until: to})
+	opts := things.LogbookOptions{Limit: -1, Since: from, Until: to}
+	if in.Project != "" {
+		p, err := s.Store.GetProject(in.Project)
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.ProjectID = p.ID
+	}
+	if in.Area != "" {
+		a, err := s.Store.ResolveArea(in.Area)
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.AreaID = a.ID
+	}
+	if in.Tag != "" {
+		t, err := s.Store.ResolveTag(in.Tag)
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.TagID = t.ID
+	}
+	switch in.Status {
+	case "":
+	case "completed":
+		opts.Status = things.StatusPtr(things.StatusCompleted)
+	case "canceled", "cancelled":
+		opts.Status = things.StatusPtr(things.StatusCanceled)
+	default:
+		return nil, nil, fmt.Errorf("status must be completed or canceled, not %q", in.Status)
+	}
+	todos, err := s.Store.ListLogbook(opts)
 	if err != nil {
 		return nil, nil, err
 	}

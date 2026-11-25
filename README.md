@@ -78,6 +78,11 @@ things logbook last-week --md
 things logbook 2026-10 --md
 things logbook 30d
 things logbook --since last-month --until yesterday
+
+# One slice of the logbook (title or id; they combine with each other and with dates)
+things logbook last-week --project "Kitchen Remodel"
+things logbook this-month --area Work --md     # includes todos in the area's projects
+things logbook --tag Errand --status canceled --all
 ```
 
 A horizon is one of `today`, `yesterday`, `this-week`, `last-week`, `this-month`, `last-month`, `this-year`, `last-year`, `Nd` (the last N days, today included), `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. `--since` and `--until` take the same words, using the first and last day of each. Text output starts with the range it covers.
@@ -133,7 +138,7 @@ things logbook --md --all > "Things Logbook.md"
 
 - Each day is a `## YYYY-MM-DD` heading in local time, newest first.
 - Completed items are `- [x]`. Canceled ones are `- [-]`.
-- Tags follow the title as hashtags, with spaces turned into hyphens. A todo's project comes last, as a lowercase, hyphenated hashtag. Headings within projects are left out.
+- Tags follow the title as hashtags, with spaces turned into hyphens. The item's list comes last, as a lowercase, hyphenated hashtag: a todo's project, or its area when it has no project, and a finished project's area. Headings within projects are left out.
 - A `#` that starts a word in a title is escaped as `\#`, so it isn't read back as a tag.
 - Notes and checklists are indented paragraphs inside their item. Bare `scheme://` links are wrapped in `<…>` so any Markdown app can open them.
 
@@ -383,7 +388,7 @@ Example — create a project with headings and todos in one shot:
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
 | `complete_todo(id, note?, completed_at?)` | Ticks it off; `note` adds how it went as a paragraph, and `completed_at` files it on the day it was really done, in one write |
-| `list_logbook(horizon? \| since? \| until?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
+| `list_logbook(horizon? \| since? \| until?, project?, area?, tag?, status?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
 Install the binary somewhere stable, then register it:
 

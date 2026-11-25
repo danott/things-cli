@@ -136,3 +136,15 @@ func TestBracketingLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestLogbookMarkdownTagsTheArea(t *testing.T) {
+	todos := []things.Todo{
+		{Name: "Renew passport", Status: things.StatusCompleted, CompletionDate: at("2024-05-02", 10), AreaName: "Personal Admin"},
+		{Name: "Kitchen Remodel", Status: things.StatusCompleted, CompletionDate: at("2024-05-02", 9), IsProject: true, AreaName: "Home"},
+		{Name: "Buy tile", Status: things.StatusCompleted, CompletionDate: at("2024-05-02", 8), ProjectName: "Kitchen Remodel", AreaName: "Home"},
+	}
+	want := "# Logbook\n\n## 2024-05-02\n\n- [x] Renew passport #personal-admin\n- [x] Kitchen Remodel #home\n- [x] Buy tile #kitchen-remodel\n"
+	if got := LogbookMarkdown(todos); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
