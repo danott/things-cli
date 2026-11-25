@@ -53,8 +53,8 @@ go run . today
 # Show a todo with checklist items
 go run . todo show <id> --json
 
-# Complete a todo
-go run . todo complete <id>
+# Complete a todo, with how it went and when, if not now
+go run . todo complete <id> --note "How it went: ..." --completed-at yesterday
 
 # Add a paragraph to its notes (- reads stdin)
 go run . todo note <id> "How it went: ..."

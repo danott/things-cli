@@ -61,6 +61,12 @@ func (f *fakeThings) open(raw string) error {
 		}
 		if q.Get("completed") == "true" {
 			t.Status = things.StatusCompleted
+			now := time.Now()
+			t.CompletionDate = &now
+		}
+		// Things ignores a completion date without a zone, or in the future.
+		if at, err := time.Parse(time.RFC3339, q.Get("completion-date")); err == nil && t.Status == things.StatusCompleted && !at.After(time.Now()) {
+			t.CompletionDate = &at
 		}
 	case "/json":
 		var cmds []struct {
@@ -503,5 +509,32 @@ func TestListTodosRefusesUnknownNames(t *testing.T) {
 	}
 	if text, isErr := call(t, cs, "list_todos", map[string]any{"project": "Work", "tag": "tag-Ready"}); isErr || !strings.Contains(text, `"A"`) {
 		t.Errorf("a tag given by id should match by name: %s", text)
+	}
+}
+
+func TestCompleteTodoWithNoteAndDate(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, Notes: "Plan"})
+	text, isErr := call(t, connect(t, f), "complete_todo", map[string]any{"id": "a", "note": "Went fine", "completed_at": "2026-11-20T09:30"})
+	if isErr {
+		t.Fatal(text)
+	}
+	if len(f.opened) != 1 {
+		t.Fatalf("want one write, got %v", f.opened)
+	}
+	q, _ := url.Parse(f.opened[0])
+	if got := q.Query(); got.Get("completed") != "true" || got.Get("append-notes") != "\nWent fine" ||
+		!strings.HasPrefix(got.Get("completion-date"), "2026-11-20T09:30:00") || strings.HasSuffix(got.Get("completion-date"), ":00") == false {
+		t.Errorf("update = %s", f.opened[0])
+	}
+	a := f.todos["a"]
+	if a.Status != things.StatusCompleted || a.Notes != "Plan\n\nWent fine" || a.CompletionDate.Local().Format("2006-01-02") != "2026-11-20" {
+		t.Errorf("todo = %+v", a)
+	}
+}
+
+func TestCompleteTodoRefusesAFutureDate(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	if text, isErr := call(t, connect(t, f), "complete_todo", map[string]any{"id": "a", "completed_at": "2999-01-01"}); !isErr || len(f.opened) != 0 {
+		t.Errorf("future date: %s, opened %v", text, f.opened)
 	}
 }

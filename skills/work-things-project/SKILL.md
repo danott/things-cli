@@ -55,8 +55,9 @@ tags. Create any that are missing with `things tag add Ready` (and so on). If
    `Claude:`. Then either:
    - **Done:** in `review` mode, `add_tag(id, "Review")`, then
      `remove_tag(id, "Working")`. In `complete` mode,
-     `remove_tag(id, "Working")`, then `complete_todo(id)`. The note says what
-     changed, the commit(s), and what wasn't verified.
+     `remove_tag(id, "Working")`, then `complete_todo(id, note)`, which adds
+     the note and completes it in one write (skip the separate append_note).
+     The note says what changed, the commit(s), and what wasn't verified.
    - **Stuck on a decision only the user can make:** `add_tag(id, "Question")`,
      then `remove_tag(id, "Working")`.
      The note asks one clear question, with the options and your

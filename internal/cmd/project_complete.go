@@ -6,33 +6,11 @@ import (
 )
 
 func newProjectCompleteCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "complete <title_or_id>",
-		Short: "Mark a project as completed",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := resolveProject(args[0])
-			if err != nil {
-				return err
-			}
-			return runScript(things.CompleteProject(id))
-		},
-	}
+	return newFinishProjectCmd("complete", "Mark a project as completed", things.StatusCompleted, things.CompleteProject)
 }
 
 func newProjectCancelCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "cancel <title_or_id>",
-		Short: "Mark a project as canceled",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := resolveProject(args[0])
-			if err != nil {
-				return err
-			}
-			return runScript(things.CancelProject(id))
-		},
-	}
+	return newFinishProjectCmd("cancel", "Mark a project as canceled", things.StatusCanceled, things.CancelProject)
 }
 
 func newProjectDeleteCmd() *cobra.Command {

@@ -35,33 +35,11 @@ func newTodoIncompleteCmd() *cobra.Command {
 }
 
 func newTodoCompleteCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "complete <title_or_id>",
-		Short: "Mark a todo as completed",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := resolveTodo(args[0])
-			if err != nil {
-				return err
-			}
-			return runScript(things.CompleteTodo(id))
-		},
-	}
+	return newFinishTodoCmd("complete", "Mark a todo as completed", things.StatusCompleted, things.CompleteTodo)
 }
 
 func newTodoCancelCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "cancel <title_or_id>",
-		Short: "Mark a todo as canceled",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := resolveTodo(args[0])
-			if err != nil {
-				return err
-			}
-			return runScript(things.CancelTodo(id))
-		},
-	}
+	return newFinishTodoCmd("cancel", "Mark a todo as canceled", things.StatusCanceled, things.CancelTodo)
 }
 
 func newTodoDeleteCmd() *cobra.Command {

@@ -181,6 +181,7 @@ func UpdateTodo(id, authToken string, opts UpdateTodoOptions) *URLBuilder {
 	b.Set("heading", opts.Heading)
 	b.Set("heading-id", opts.HeadingID)
 	b.SetStatus(opts.Status)
+	b.Set("completion-date", opts.CompletionDate)
 	b.SetBool("reveal", opts.Reveal)
 	b.SetBool("duplicate", opts.Duplicate)
 	return b
@@ -203,8 +204,11 @@ type UpdateTodoOptions struct {
 	Heading               string
 	HeadingID             string
 	Status                *Status
-	Reveal                bool
-	Duplicate             bool
+	// CompletionDate is RFC3339 with a zone offset (CompletionDateParam);
+	// Things ignores it unless the todo is finished and it isn't future.
+	CompletionDate string
+	Reveal         bool
+	Duplicate      bool
 }
 
 // UpdateProject builds a things:///update-project URL.

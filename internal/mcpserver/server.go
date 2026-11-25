@@ -180,8 +180,9 @@ func New(o Options) *mcp.Server {
 		Annotations: idempotent,
 	}, s.removeTag)
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "complete_todo",
-		Description: "Marks a todo completed, as ticking its checkbox does.",
+		Name: "complete_todo",
+		Description: "Marks a todo completed, as ticking its checkbox does. note adds how it went to the notes as a " +
+			"paragraph, and completed_at files it on the day it was really done, all in one write.",
 		Annotations: idempotent,
 	}, s.completeTodo)
 
@@ -689,12 +690,43 @@ func (s *server) removeTag(ctx context.Context, _ *mcp.CallToolRequest, in tagIn
 	return document(t, ""), nil, nil
 }
 
-func (s *server) completeTodo(ctx context.Context, _ *mcp.CallToolRequest, in idInput) (*mcp.CallToolResult, any, error) {
-	return s.update(ctx, in.ID, func(*things.Todo) things.UpdateTodoOptions {
-		return things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusCompleted)}
+type completeTodoIn struct {
+	ID          string `json:"id" jsonschema:"the todo's id"`
+	Note        string `json:"note,omitempty" jsonschema:"how it went: added to the notes as a paragraph"`
+	CompletedAt string `json:"completed_at,omitempty" jsonschema:"when it was finished, if not now: YYYY-MM-DD, YYYY-MM-DDTHH:MM, RFC3339 or yesterday, local time"`
+}
+
+func (s *server) completeTodo(ctx context.Context, _ *mcp.CallToolRequest, in completeTodoIn) (*mcp.CallToolResult, any, error) {
+	note := strings.TrimSpace(in.Note)
+	var at *time.Time
+	if in.CompletedAt != "" {
+		t, err := things.ParseCompletedAt(in.CompletedAt, s.Now())
+		if err != nil {
+			return nil, nil, err
+		}
+		at = &t
+	}
+	return s.update(ctx, in.ID, func(t *things.Todo) things.UpdateTodoOptions {
+		o := things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusCompleted)}
+		if note != "" {
+			_, o.AppendNotes = things.AppendedNotes(t.Notes, note)
+		}
+		if at != nil {
+			o.CompletionDate = things.CompletionDateParam(*at)
+		}
+		return o
 	}, func(t *things.Todo) bool {
-		return t.Status == things.StatusCompleted
-	}, "Things didn't complete the todo in time")
+		if t.Status != things.StatusCompleted {
+			return false
+		}
+		if note != "" && !strings.HasSuffix(strings.TrimSpace(t.Notes), note) {
+			return false
+		}
+		if at != nil && (t.CompletionDate == nil || t.CompletionDate.Local().Format("2006-01-02") != at.Local().Format("2006-01-02")) {
+			return false
+		}
+		return true
+	}, "Things didn't complete the todo in time (it can't complete or date a repeating todo this way)")
 }
 
 // update sends one things:///update for an existing todo and waits for done.

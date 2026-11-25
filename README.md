@@ -239,9 +239,12 @@ git log -1 --format=%B | things todo note <title_or_id> -
 
 ### Complete, cancel, delete
 
+`--note` (or `--note-file PATH|-`) adds how it went as a paragraph of the notes, and `--completed-at` (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, RFC3339 or `yesterday`; a day alone means 12:00) files it on the day it was really done. With either, one JXA script sets the notes, status and date; `--dry-run` prints it. `project complete` and `project cancel` take the same flags.
+
 ```bash
 things todo complete <title_or_id>
-things todo cancel <title_or_id>
+things todo complete <title_or_id> --note "Went fine" --completed-at yesterday
+things todo cancel <title_or_id> --note-file notes.md
 things todo delete <title_or_id>
 things todo incomplete <title_or_id>   # reopen a completed or canceled todo (needs the auth token)
 ```
@@ -376,7 +379,7 @@ Example — create a project with headings and todos in one shot:
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
-| `complete_todo(id)` | Ticks it off |
+| `complete_todo(id, note?, completed_at?)` | Ticks it off; `note` adds how it went as a paragraph, and `completed_at` files it on the day it was really done, in one write |
 | `list_logbook(horizon? \| since? \| until?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
 Install the binary somewhere stable, then register it:
