@@ -383,7 +383,7 @@ Example — create a project with headings and todos in one shot:
 |---|---|
 | `list_projects` / `list_areas` | Open projects; areas |
 | `list_todos(project \| area \| view, tag?, include_completed?)` | Todo summaries in Things' order; `tag` alone lists every todo with that tag |
-| `get_todo(id)` | One todo as a Markdown document, as `todo show --md` prints it |
+| `get_todo(id)` | One todo as a Markdown document, as `todo show` prints it |
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |

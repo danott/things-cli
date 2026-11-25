@@ -49,11 +49,8 @@ func newTodoShowCmd() *cobra.Command {
 			if flagJSON {
 				return output.PrintTodoJSON(os.Stdout, todo)
 			}
-			if flagMarkdown {
-				output.PrintTodoMarkdown(os.Stdout, todo)
-				return nil
-			}
-			output.PrintTodoText(os.Stdout, todo)
+			// Plain and --md print the same document.
+			output.PrintTodo(os.Stdout, todo)
 			return nil
 		},
 	}

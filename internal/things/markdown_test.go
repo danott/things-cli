@@ -176,3 +176,38 @@ func TestBlankTodoMarkdownRoundTripsHeading(t *testing.T) {
 		t.Errorf("add URL missing heading: %s", u)
 	}
 }
+
+func TestFullDocumentRoundTripsUnchanged(t *testing.T) {
+	td := headingTodo()
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.Local)
+	td.CreationDate, td.ModificationDate, td.CompletionDate = &at, &at, &at
+	td.StartBucket = StartBucketEvening
+	td.ChecklistItems[0].ID, td.ChecklistItems[1].ID = "c1", "c2"
+
+	doc := TodoToMarkdown(td)
+	for _, want := range []string{"project-id: proj1\n", "area-id: area1\n", "start-bucket: evening\n", "created: 2026-11-20T09:00:00", "completed: 2026-11-20T09:00:00"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("document lacks %q:\n%s", want, doc)
+		}
+	}
+	for _, never := range []string{"list-id:", "heading-id:", "(c1)"} {
+		if strings.Contains(doc, never) {
+			t.Errorf("document has %q:\n%s", never, doc)
+		}
+	}
+
+	attrs := updateAttrs(t, doc, td)
+	for _, k := range []string{"when", "list", "heading", "list-id", "heading-id"} {
+		if v, ok := attrs[k]; ok {
+			t.Errorf("unchanged document sends %s = %v", k, v)
+		}
+	}
+	items, _ := attrs["checklist-items"].([]any)
+	var titles []string
+	for _, it := range items {
+		titles = append(titles, it.(map[string]any)["attributes"].(map[string]any)["title"].(string))
+	}
+	if strings.Join(titles, "|") != "first|second" {
+		t.Errorf("checklist titles = %v", titles)
+	}
+}

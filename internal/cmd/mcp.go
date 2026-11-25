@@ -12,7 +12,7 @@ func newMCPCmd(version string) *cobra.Command {
 		Short: "Run a Model Context Protocol server over stdio",
 		Long: `Run a Model Context Protocol server over stdio, for Claude Code, Claude
 Desktop and other MCP clients. It reads from the Things database and writes
-through the URL scheme, with the same Markdown documents as todo show --md.
+through the URL scheme, with the same Markdown todo document todo show prints.
 
 Claude Code:
   claude mcp add --scope user things -- "$(command -v things)" mcp`,

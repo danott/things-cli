@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/danott/things-cli/internal/things"
 )
@@ -103,71 +102,10 @@ func PrintTodosJSON(w io.Writer, todos []things.Todo) error {
 	return enc.Encode(todos)
 }
 
-func PrintTodoText(w io.Writer, t *things.Todo) {
+// PrintTodo writes a todo as its Markdown document, the one get_todo
+// returns and write_todo and `todo update --edit` read back.
+func PrintTodo(w io.Writer, t *things.Todo) {
 	fmt.Fprint(w, things.TodoToMarkdown(t))
-}
-
-func PrintTodoMarkdown(w io.Writer, t *things.Todo) {
-	fmt.Fprintln(w, "---")
-	fmt.Fprintf(w, "id: %s\n", t.ID)
-	fmt.Fprintf(w, "status: %s\n", t.Status)
-	if t.ProjectName != "" {
-		fmt.Fprintf(w, "project: %s\n", t.ProjectName)
-	}
-	if t.ProjectID != "" {
-		fmt.Fprintf(w, "project-id: %s\n", t.ProjectID)
-	}
-	if t.AreaName != "" {
-		fmt.Fprintf(w, "area: %s\n", t.AreaName)
-	}
-	if t.AreaID != "" {
-		fmt.Fprintf(w, "area-id: %s\n", t.AreaID)
-	}
-	if t.TagNames != "" {
-		fmt.Fprintf(w, "tags: %s\n", t.TagNames)
-	}
-	if t.ActivationDate != nil {
-		fmt.Fprintf(w, "when: %s\n", t.ActivationDate.Format("2006-01-02"))
-	}
-	if t.DueDate != nil {
-		fmt.Fprintf(w, "deadline: %s\n", t.DueDate.Format("2006-01-02"))
-	}
-	if t.StartBucket == things.StartBucketEvening {
-		fmt.Fprintln(w, "start-bucket: evening")
-	} else if t.StartBucket == things.StartBucketMorning && t.ActivationDate != nil {
-		fmt.Fprintln(w, "start-bucket: morning")
-	}
-	if t.CreationDate != nil {
-		fmt.Fprintf(w, "created: %s\n", t.CreationDate.Format(time.RFC3339))
-	}
-	if t.ModificationDate != nil {
-		fmt.Fprintf(w, "modified: %s\n", t.ModificationDate.Format(time.RFC3339))
-	}
-	if t.CompletionDate != nil {
-		fmt.Fprintf(w, "completed: %s\n", t.CompletionDate.Format(time.RFC3339))
-	}
-	if t.CancellationDate != nil {
-		fmt.Fprintf(w, "canceled: %s\n", t.CancellationDate.Format(time.RFC3339))
-	}
-	fmt.Fprintln(w, "---")
-	fmt.Fprintf(w, "\n# %s\n", t.Name)
-	if t.Notes != "" {
-		fmt.Fprintf(w, "\n%s\n", t.Notes)
-	}
-	if len(t.ChecklistItems) > 0 {
-		fmt.Fprintln(w)
-		for _, item := range t.ChecklistItems {
-			itemCheck := " "
-			if item.Status == things.StatusCompleted {
-				itemCheck = "x"
-			}
-			if item.ID != "" {
-				fmt.Fprintf(w, "- [%s] %s (%s)\n", itemCheck, item.Name, item.ID)
-			} else {
-				fmt.Fprintf(w, "- [%s] %s\n", itemCheck, item.Name)
-			}
-		}
-	}
 }
 
 func PrintTodoJSON(w io.Writer, t *things.Todo) error {

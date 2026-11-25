@@ -28,8 +28,34 @@ func TodoToMarkdown(t *Todo) string {
 	if t.DueDate != nil {
 		deadline = t.DueDate.Format("2006-01-02")
 	}
-	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\nlist: %s\nheading: %s\n---\n\n",
+	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\nlist: %s\nheading: %s\n",
 		t.ID, t.Status, when, deadline, t.TagNames, todoListName(t), t.HeadingName)
+	// Read-only lines, printed when set. The parsers skip keys they don't
+	// know, so writing the document back ignores them. list-id and
+	// heading-id are left out on purpose: they'd win over an edited name.
+	readOnly := func(key, val string) {
+		if val != "" {
+			fmt.Fprintf(&b, "%s: %s\n", key, val)
+		}
+	}
+	stamp := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.Format(time.RFC3339)
+	}
+	readOnly("project-id", t.ProjectID)
+	readOnly("area-id", t.AreaID)
+	if t.StartBucket == StartBucketEvening {
+		readOnly("start-bucket", "evening")
+	} else if t.StartBucket == StartBucketMorning && t.ActivationDate != nil {
+		readOnly("start-bucket", "morning")
+	}
+	readOnly("created", stamp(t.CreationDate))
+	readOnly("modified", stamp(t.ModificationDate))
+	readOnly("completed", stamp(t.CompletionDate))
+	readOnly("canceled", stamp(t.CancellationDate))
+	b.WriteString("---\n\n")
 
 	// Title as H1
 	fmt.Fprintf(&b, "# %s\n", t.Name)

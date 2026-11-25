@@ -1,7 +1,7 @@
 // Package mcpserver is a Model Context Protocol server for Things 3, run by
 // `things mcp` over stdio. It reads from the Things database and writes
-// through the things:/// URL scheme, with the same Markdown todo documents
-// that `things todo show --md` prints and `things todo update --edit` reads.
+// through the things:/// URL scheme, with the same Markdown todo document
+// that `things todo show` prints and `things todo update --edit` reads.
 //
 // It never deletes or moves to the Trash, on purpose.
 package mcpserver
@@ -74,6 +74,13 @@ A todo is a Markdown document:
     tags: Tag One, Tag Two
     list: <project or area name>
     heading: <heading within that project>
+    project-id: <id>
+    area-id: <id>
+    start-bucket: evening
+    created: <RFC 3339 time>
+    modified: <RFC 3339 time>
+    completed: <RFC 3339 time>
+    canceled: <RFC 3339 time>
     ---
 
     # Title
@@ -83,7 +90,9 @@ A todo is a Markdown document:
     - [ ] An open checklist item
     - [x] A completed checklist item
 
-get_todo returns one; write_todo takes one. To change a todo, get it, edit the
+The lines after heading are for reading, printed only when set, and ignored on
+write; list-id and heading-id may replace list and heading. get_todo returns
+one; write_todo takes one. To change a todo, get it, edit the
 document, and write the whole thing back: it replaces the todo's title, notes,
 tags and checklist, so anything you leave out is removed. Leave out id to
 create a todo instead; a create honours status, completion-date (when it was

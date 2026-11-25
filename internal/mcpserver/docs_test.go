@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 )
@@ -132,7 +133,10 @@ func TestSkillNamesOnlyRegisteredTools(t *testing.T) {
 var frontmatterKey = regexp.MustCompile(`(?m)^([a-z-]+):`)
 
 func TestInstructionsShowEveryFrontmatterKey(t *testing.T) {
-	doc := things.TodoToMarkdown(&things.Todo{ID: "x", Name: "T", ProjectName: "P", HeadingName: "H", TagNames: "A"})
+	now := time.Now()
+	doc := things.TodoToMarkdown(&things.Todo{ID: "x", Name: "T", ProjectID: "p", ProjectName: "P", AreaID: "a",
+		HeadingName: "H", TagNames: "A", StartBucket: things.StartBucketEvening, ActivationDate: &now,
+		CreationDate: &now, ModificationDate: &now, CompletionDate: &now, CancellationDate: &now})
 	fm, _, ok := strings.Cut(strings.TrimPrefix(doc, "---\n"), "\n---\n")
 	if !ok {
 		t.Fatalf("no frontmatter in %q", doc)
