@@ -38,19 +38,37 @@ func newTodoListCmd() *cobra.Command {
 				return err
 			}
 
-			var loader func() ([]things.Todo, error)
+			// Resolve the name first, so an unknown or ambiguous one is an
+			// error rather than an empty list, then query by id.
+			var todos []things.Todo
 			switch {
 			case flagProject != "":
-				loader = func() ([]things.Todo, error) { return db.ListProjectTodos(flagProject) }
+				p, err := db.GetProject(flagProject)
+				if err != nil {
+					return err
+				}
+				todos, err = db.ListProjectTodos(p.ID)
+				if err != nil {
+					return err
+				}
 			case flagArea != "":
-				loader = func() ([]things.Todo, error) { return db.ListAreaTodos(flagArea) }
+				a, err := db.ResolveArea(flagArea)
+				if err != nil {
+					return err
+				}
+				todos, err = db.ListAreaTodos(a.ID)
+				if err != nil {
+					return err
+				}
 			case flagTag != "":
-				loader = func() ([]things.Todo, error) { return db.ListTagTodos(flagTag) }
-			}
-
-			todos, err := loader()
-			if err != nil {
-				return err
+				tag, err := db.ResolveTag(flagTag)
+				if err != nil {
+					return err
+				}
+				todos, err = db.ListTagTodos(tag.ID)
+				if err != nil {
+					return err
+				}
 			}
 
 			if flagJSON {

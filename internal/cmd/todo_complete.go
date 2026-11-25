@@ -10,7 +10,7 @@ import (
 func newTodoIncompleteCmd() *cobra.Command {
 	var authToken string
 	cmd := &cobra.Command{
-		Use:   "incomplete <id>",
+		Use:   "incomplete <title_or_id>",
 		Short: "Mark a completed or canceled todo as incomplete",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -18,7 +18,11 @@ func newTodoIncompleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			b := things.UpdateTodo(args[0], token, things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusOpen)})
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
+			b := things.UpdateTodo(id, token, things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusOpen)})
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil
@@ -32,33 +36,45 @@ func newTodoIncompleteCmd() *cobra.Command {
 
 func newTodoCompleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "complete <id>",
+		Use:   "complete <title_or_id>",
 		Short: "Mark a todo as completed",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScript(things.CompleteTodo(args[0]))
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
+			return runScript(things.CompleteTodo(id))
 		},
 	}
 }
 
 func newTodoCancelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "cancel <id>",
+		Use:   "cancel <title_or_id>",
 		Short: "Mark a todo as canceled",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScript(things.CancelTodo(args[0]))
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
+			return runScript(things.CancelTodo(id))
 		},
 	}
 }
 
 func newTodoDeleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "delete <id>",
+		Use:   "delete <title_or_id>",
 		Short: "Move a todo to Trash",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScript(things.DeleteTodo(args[0]))
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
+			return runScript(things.DeleteTodo(id))
 		},
 	}
 }

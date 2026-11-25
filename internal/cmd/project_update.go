@@ -14,9 +14,9 @@ func newProjectUpdateCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "update <id>",
+		Use:   "update <title_or_id>",
 		Short: "Update an existing project",
-		Long:  "Update a project by ID. Requires an auth token.",
+		Long:  "Update a project by title or ID. Requires an auth token.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := things.ResolveAuthToken(authToken)
@@ -24,7 +24,11 @@ func newProjectUpdateCmd() *cobra.Command {
 				return err
 			}
 
-			b := things.UpdateProject(args[0], token, opts)
+			id, err := resolveProject(args[0])
+			if err != nil {
+				return err
+			}
+			b := things.UpdateProject(id, token, opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil

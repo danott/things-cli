@@ -110,3 +110,30 @@ func resolveVersion(version string) string {
 	}
 	return version
 }
+
+// resolveTodo returns the id of the todo a title or id names, refusing an
+// unknown or ambiguous title.
+func resolveTodo(titleOrID string) (string, error) {
+	db, err := getDB()
+	if err != nil {
+		return "", err
+	}
+	t, err := db.GetTodo(titleOrID)
+	if err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// resolveProject returns the id of the live project a title or id names.
+func resolveProject(titleOrID string) (string, error) {
+	db, err := getDB()
+	if err != nil {
+		return "", err
+	}
+	p, err := db.GetProject(titleOrID)
+	if err != nil {
+		return "", err
+	}
+	return p.ID, nil
+}

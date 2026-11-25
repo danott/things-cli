@@ -15,9 +15,9 @@ func newTodoUpdateCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "update <id>",
+		Use:   "update <title_or_id>",
 		Short: "Update an existing todo",
-		Long:  "Update a todo by ID. Requires an auth token.",
+		Long:  "Update a todo by title or ID. Requires an auth token.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := things.ResolveAuthToken(authToken)
@@ -44,7 +44,7 @@ func newTodoUpdateCmd() *cobra.Command {
 				}
 				things.OmitUnchangedTodoFields(&editedOpts, todo)
 
-				payload, err := things.BuildTodoUpdateJSON(args[0], editedOpts, checklist)
+				payload, err := things.BuildTodoUpdateJSON(todo.ID, editedOpts, checklist)
 				if err != nil {
 					return err
 				}
@@ -56,7 +56,11 @@ func newTodoUpdateCmd() *cobra.Command {
 				return b.Open()
 			}
 
-			b := things.UpdateTodo(args[0], token, opts)
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
+			b := things.UpdateTodo(id, token, opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil

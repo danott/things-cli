@@ -448,9 +448,15 @@ func (d *DB) ListTagTodosWithCompleted(titleOrID string) ([]Todo, error) {
 }
 
 // GetTodo returns a single todo by UUID or title, including checklist items.
+// GetTodo returns the todo titleOrID names, resolved as resolve.go
+// describes: an exact id, or a title that names one live todo.
 func (d *DB) GetTodo(titleOrID string) (*Todo, error) {
-	query := todosQuery + " AND (t.uuid = ? OR t.title = ?) GROUP BY t.uuid"
-	rows, err := d.db.Query(query, titleOrID, titleOrID)
+	id, err := d.resolveTodoID(titleOrID)
+	if err != nil {
+		return nil, err
+	}
+	query := todosQuery + " AND t.uuid = ? GROUP BY t.uuid"
+	rows, err := d.db.Query(query, id)
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +669,13 @@ func (d *DB) ListProjects() ([]Project, error) {
 }
 
 // GetProject returns a project by UUID or title.
+// GetProject returns the live project titleOrID names, resolved as
+// resolve.go describes. Trashed projects aren't found.
 func (d *DB) GetProject(titleOrID string) (*Project, error) {
+	id, err := d.resolveProjectID(titleOrID)
+	if err != nil {
+		return nil, err
+	}
 	row := d.db.QueryRow(`
 		SELECT t.uuid, t.title, t.status, COALESCE(t.notes, ''),
 		       COALESCE(a.title, ''), t.startDate, t.deadline,
@@ -672,9 +684,9 @@ func (d *DB) GetProject(titleOrID string) (*Project, error) {
 		LEFT JOIN TMArea a ON t.area = a.uuid
 		LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
 		LEFT JOIN TMTag tag ON tt.tags = tag.uuid
-		WHERE (t.uuid = ? OR t.title = ?) AND t.type = 1
+		WHERE t.uuid = ? AND t.type = 1
 		GROUP BY t.uuid
-	`, titleOrID, titleOrID)
+	`, id)
 	var p Project
 	var status int
 	var startDate, deadline *int64

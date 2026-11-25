@@ -157,6 +157,29 @@ func stopOf(t things.Todo) time.Time {
 	return *t.CancellationDate
 }
 
+// The fake knows one project, Work (p1), one area, Home (a1), and the tags
+// Ready, Work and Working; any other name is unknown.
+func (f *fakeThings) GetProject(s string) (*things.Project, error) {
+	if s == "Work" || s == "p1" {
+		return &things.Project{ID: "p1", Name: "Work"}, nil
+	}
+	return nil, fmt.Errorf("no project titled %q", s)
+}
+func (f *fakeThings) ResolveArea(s string) (*things.Area, error) {
+	if s == "Home" || s == "a1" {
+		return &things.Area{ID: "a1", Name: "Home"}, nil
+	}
+	return nil, fmt.Errorf("no area titled %q", s)
+}
+func (f *fakeThings) ResolveTag(s string) (*things.Tag, error) {
+	for _, name := range []string{"Ready", "Work", "Working"} {
+		if s == name || s == "tag-"+name {
+			return &things.Tag{ID: "tag-" + name, Name: name}, nil
+		}
+	}
+	return nil, fmt.Errorf("no tag titled %q", s)
+}
+
 func (f *fakeThings) ListProjects() ([]things.Project, error) {
 	return []things.Project{{ID: "p1", Name: "Work", TagNames: "a,b"}}, nil
 }
@@ -458,5 +481,22 @@ func TestListLogbookEmptyAndBadInput(t *testing.T) {
 		if text, isErr := call(t, cs, "list_logbook", args); !isErr {
 			t.Errorf("%v succeeded: %q", args, text)
 		}
+	}
+}
+
+func TestListTodosRefusesUnknownNames(t *testing.T) {
+	cs := connect(t, newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, TagNames: "Ready"}))
+	for _, args := range []map[string]any{
+		{"project": "Ottonomous"},
+		{"area": "Nowhere"},
+		{"tag": "Redy"},
+		{"project": "Work", "tag": "Nope"},
+	} {
+		if text, isErr := call(t, cs, "list_todos", args); !isErr {
+			t.Errorf("list_todos(%v) = %s, want an error", args, text)
+		}
+	}
+	if text, isErr := call(t, cs, "list_todos", map[string]any{"project": "Work", "tag": "tag-Ready"}); isErr || !strings.Contains(text, `"A"`) {
+		t.Errorf("a tag given by id should match by name: %s", text)
 	}
 }

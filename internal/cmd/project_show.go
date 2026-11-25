@@ -20,6 +20,10 @@ func newProjectShowCmd() *cobra.Command {
 			id := args[0]
 
 			if flagGUI {
+				id, err := resolveProject(id)
+				if err != nil {
+					return err
+				}
 				b := things.ShowItem(id)
 				if flagDryRun {
 					fmt.Println(b.Redacted())

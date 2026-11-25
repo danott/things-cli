@@ -139,6 +139,8 @@ things logbook --md --all > "Things Logbook.md"
 
 ## Todos
 
+Commands that take a todo or project accept its id or its exact title. A title has to name one item: repeating templates are skipped, an open item wins over a finished one, and one finished since Things last logged wins over one in the Logbook. If more than one is left, or none, the command fails and lists the ids (or suggests a near-miss title) instead of guessing. `--project`, `--area` and `--tag` work the same way.
+
 ### List by project, area, or tag
 
 ```bash
@@ -205,34 +207,34 @@ Requires auth token.
 
 ```bash
 # Open $EDITOR with the current todo pre-populated
-things todo update <id> --edit
+things todo update <title_or_id> --edit
 
-things todo update <id> --title "New title"
-things todo update <id> --when tomorrow
-things todo update <id> --notes "Replace notes"
-things todo update <id> --append-notes "Follow-up needed"
-things todo update <id> --prepend-notes "Context: "
-things todo update <id> --tags "Urgent,Work"           # replaces all tags
-things todo update <id> --add-tags "Urgent"            # adds without removing existing
-things todo update <id> --deadline 2026-06-01
-things todo update <id> --list "Sprint 43"
-things todo update <id> --list-id <project-id>
-things todo update <id> --heading "In Review"
-things todo update <id> --heading-id <heading-id>
-things todo update <id> --checklist-items $'Step 1\nStep 2\nStep 3'   # replaces all items
-things todo update <id> --append-checklist-items $'Step 4\nStep 5'
-things todo update <id> --prepend-checklist-items "Step 0"
-things todo update <id> --reveal
-things todo update <id> --dry-run
+things todo update <title_or_id> --title "New title"
+things todo update <title_or_id> --when tomorrow
+things todo update <title_or_id> --notes "Replace notes"
+things todo update <title_or_id> --append-notes "Follow-up needed"
+things todo update <title_or_id> --prepend-notes "Context: "
+things todo update <title_or_id> --tags "Urgent,Work"           # replaces all tags
+things todo update <title_or_id> --add-tags "Urgent"            # adds without removing existing
+things todo update <title_or_id> --deadline 2026-06-01
+things todo update <title_or_id> --list "Sprint 43"
+things todo update <title_or_id> --list-id <project-id>
+things todo update <title_or_id> --heading "In Review"
+things todo update <title_or_id> --heading-id <heading-id>
+things todo update <title_or_id> --checklist-items $'Step 1\nStep 2\nStep 3'   # replaces all items
+things todo update <title_or_id> --append-checklist-items $'Step 4\nStep 5'
+things todo update <title_or_id> --prepend-checklist-items "Step 0"
+things todo update <title_or_id> --reveal
+things todo update <title_or_id> --dry-run
 ```
 
 ### Complete, cancel, delete
 
 ```bash
-things todo complete <id>
-things todo cancel <id>
-things todo delete <id>
-things todo incomplete <id>   # reopen a completed or canceled todo (needs the auth token)
+things todo complete <title_or_id>
+things todo cancel <title_or_id>
+things todo delete <title_or_id>
+things todo incomplete <title_or_id>   # reopen a completed or canceled todo (needs the auth token)
 ```
 
 ### Duplicate
@@ -240,10 +242,10 @@ things todo incomplete <id>   # reopen a completed or canceled todo (needs the a
 Requires auth token. Creates a copy; optional flags modify the copy.
 
 ```bash
-things todo duplicate <id>
-things todo duplicate <id> --title "Copy of original"
-things todo duplicate <id> --when today --list "Inbox"
-things todo duplicate <id> --dry-run
+things todo duplicate <title_or_id>
+things todo duplicate <title_or_id> --title "Copy of original"
+things todo duplicate <title_or_id> --when today --list "Inbox"
+things todo duplicate <title_or_id> --dry-run
 ```
 
 ## Projects
@@ -253,9 +255,9 @@ things todo duplicate <id> --dry-run
 ```bash
 things project list
 things project list --json
-things project show <id>
-things project show <id> --json
-things project show <id> --gui
+things project show <title_or_id>
+things project show <title_or_id> --json
+things project show <title_or_id> --gui
 ```
 
 ### Add
@@ -272,19 +274,19 @@ things project add "Website Redesign" --dry-run
 Requires auth token.
 
 ```bash
-things project update <id> --title "New name"
-things project update <id> --deadline 2026-06-30
-things project update <id> --area "Personal"
-things project update <id> --append-notes "Updated brief attached"
-things project update <id> --dry-run
+things project update <title_or_id> --title "New name"
+things project update <title_or_id> --deadline 2026-06-30
+things project update <title_or_id> --area "Personal"
+things project update <title_or_id> --append-notes "Updated brief attached"
+things project update <title_or_id> --dry-run
 ```
 
 ### Complete, cancel, delete
 
 ```bash
-things project complete <id>
-things project cancel <id>
-things project delete <id>
+things project complete <title_or_id>
+things project cancel <title_or_id>
+things project delete <title_or_id>
 ```
 
 ## Areas

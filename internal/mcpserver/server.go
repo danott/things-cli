@@ -33,6 +33,11 @@ type Store interface {
 	ListTagTodos(titleOrID string) ([]things.Todo, error)
 	ListTagTodosWithCompleted(titleOrID string) ([]things.Todo, error)
 	GetTodo(titleOrID string) (*things.Todo, error)
+	// GetProject, ResolveArea and ResolveTag fail on an unknown or
+	// ambiguous name, so a typo isn't read as an empty list.
+	GetProject(titleOrID string) (*things.Project, error)
+	ResolveArea(titleOrID string) (*things.Area, error)
+	ResolveTag(titleOrID string) (*things.Tag, error)
 	NewestTodoTitled(title string, since time.Time) (*things.Todo, error)
 	ListLogbook(opts things.LogbookOptions) ([]things.Todo, error)
 }
@@ -298,6 +303,27 @@ func (s *server) listTodos(_ context.Context, _ *mcp.CallToolRequest, in listTod
 		todos []things.Todo
 		err   error
 	)
+	if in.Tag != "" {
+		tag, err := s.Store.ResolveTag(in.Tag)
+		if err != nil {
+			return nil, todosOut{}, err
+		}
+		in.Tag = tag.Name
+	}
+	if in.Project != "" {
+		p, err := s.Store.GetProject(in.Project)
+		if err != nil {
+			return nil, todosOut{}, err
+		}
+		in.Project = p.ID
+	}
+	if in.Area != "" {
+		a, err := s.Store.ResolveArea(in.Area)
+		if err != nil {
+			return nil, todosOut{}, err
+		}
+		in.Area = a.ID
+	}
 	pick := func(open, withCompleted func(string) ([]things.Todo, error), arg string) {
 		if in.IncludeCompleted {
 			todos, err = withCompleted(arg)

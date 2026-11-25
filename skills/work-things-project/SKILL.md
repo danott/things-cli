@@ -34,8 +34,10 @@ tags. Create any that are missing with `things tag add Ready` (and so on). If
 ## One pass
 
 1. **Pick.** `list_todos(project, tag: "Ready")`. Take the first one, in Things'
-   order, that isn't also tagged Working. If there are none, report that the queue is empty and stop (when
-   looping, end the loop).
+   order, that isn't also tagged Working. If there are none, report that the
+   queue is empty and stop (when looping, end the loop). If `list_todos`
+   returns an error (an unknown or ambiguous project name, say), report it and
+   stop: an error is not an empty queue.
 2. **Claim.** `add_tag(id, "Working")`, then `remove_tag(id, "Ready")`, before
    any other work, so a second loop won't take it. Adding first means a failed
    call never leaves the to-do with no workflow tag.

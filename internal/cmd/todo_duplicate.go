@@ -14,17 +14,21 @@ func newTodoDuplicateCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "duplicate <id>",
+		Use:   "duplicate <title_or_id>",
 		Short: "Duplicate a todo",
-		Long:  "Duplicate a todo by ID. Requires an auth token. Optional flags modify the copy.",
+		Long:  "Duplicate a todo by title or ID. Requires an auth token. Optional flags modify the copy.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := things.ResolveAuthToken(authToken)
 			if err != nil {
 				return err
 			}
+			id, err := resolveTodo(args[0])
+			if err != nil {
+				return err
+			}
 			opts.Duplicate = true
-			b := things.UpdateTodo(args[0], token, opts)
+			b := things.UpdateTodo(id, token, opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil
