@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/danott/things-cli/internal/output"
@@ -27,7 +28,18 @@ func newViewCmd(name string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   name,
 		Short: fmt.Sprintf("Show todos in %s", name),
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var horizon string
+			if len(args) == 1 {
+				horizon = args[0]
+				for _, f := range []string{"since", "until", "gui"} {
+					if cmd.Flags().Changed(f) {
+						return fmt.Errorf("a horizon (%s) can't be combined with --%s", horizon, f)
+					}
+				}
+			}
+
 			if flagGUI {
 				showID, err := output.ViewNameToShowID(name)
 				if err != nil {
@@ -47,12 +59,22 @@ func newViewCmd(name string) *cobra.Command {
 			}
 
 			var todos []things.Todo
+			var horizonLabel, horizonDays string
 
 			switch {
 			case name == "logbook":
 				opts, parseErr := buildLogbookOptions(flagLimit, flagOffset, flagSince, flagUntil)
 				if parseErr != nil {
 					return parseErr
+				}
+				if horizon != "" {
+					start, end, label, err := things.ResolveHorizon(horizon, time.Now(), things.FirstWeekday())
+					if err != nil {
+						return err
+					}
+					opts.Since, opts.Until = &start, &end
+					horizonLabel = label
+					horizonDays = start.Format("2006-01-02") + " – " + things.LastDay(end).Format("2006-01-02")
 				}
 				limitGiven := cmd.Flags().Changed("limit")
 				capped := false
@@ -102,6 +124,13 @@ func newViewCmd(name string) *cobra.Command {
 				return nil
 			}
 
+			if horizonLabel != "" {
+				if len(todos) == 0 {
+					fmt.Printf("Nothing in the logbook for %s (%s).\n", strings.ToLower(horizonLabel[:1])+horizonLabel[1:], horizonDays)
+					return nil
+				}
+				fmt.Printf("%s: %s\n\n", horizonLabel, horizonDays)
+			}
 			if len(todos) == 0 {
 				fmt.Printf("No todos in %s.\n", name)
 				return nil
@@ -120,11 +149,15 @@ func newViewCmd(name string) *cobra.Command {
 	}
 
 	if name == "logbook" {
+		cmd.Use = "logbook [horizon]"
+		cmd.Args = cobra.MaximumNArgs(1)
+		cmd.Long = "Show finished todos, newest first.\n\nA horizon picks whole local days: " + things.HorizonForms +
+			".\nWeeks start on the day your calendar does. --since and --until take the same horizons."
 		cmd.Flags().IntVar(&flagLimit, "limit", 0, "max results (default: 50)")
 		cmd.Flags().IntVar(&flagOffset, "offset", 0, "skip first N results")
 		cmd.Flags().BoolVar(&flagAll, "all", false, "every result, ignoring --limit")
-		cmd.Flags().StringVar(&flagSince, "since", "", "finished on or after this day (YYYY-MM-DD); a range returns everything in it")
-		cmd.Flags().StringVar(&flagUntil, "until", "", "finished on or before this day (YYYY-MM-DD); a range returns everything in it")
+		cmd.Flags().StringVar(&flagSince, "since", "", "finished on or after this day or the start of this horizon; a range returns everything in it")
+		cmd.Flags().StringVar(&flagUntil, "until", "", "finished on or before this day or the end of this horizon; a range returns everything in it")
 	}
 
 	return cmd
@@ -141,7 +174,7 @@ func buildLogbookOptions(limit, offset int, since, until string) (things.Logbook
 	if offset < 0 {
 		return opts, fmt.Errorf("--offset must not be negative")
 	}
-	from, to, err := things.ParseLogbookRange(since, until, time.Local)
+	from, to, err := things.ParseLogbookRange(since, until, time.Now(), things.FirstWeekday())
 	if err != nil {
 		return opts, err
 	}

@@ -19,7 +19,7 @@ func TestParseLogbookRangeDayBounds(t *testing.T) {
 		{"2026-11-16", "2026-11-17T00:00:00-05:00"},
 	}
 	for _, c := range cases {
-		_, to, err := ParseLogbookRange("", c.until, ny)
+		_, to, err := ParseLogbookRange("", c.until, time.Now().In(ny), time.Monday)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,7 +28,7 @@ func TestParseLogbookRangeDayBounds(t *testing.T) {
 		}
 	}
 
-	from, to, err := ParseLogbookRange("2026-11-01", "2026-11-01", ny)
+	from, to, err := ParseLogbookRange("2026-11-01", "2026-11-01", time.Now().In(ny), time.Monday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,12 +45,12 @@ func TestParseLogbookRangeDayBounds(t *testing.T) {
 }
 
 func TestParseLogbookRangeErrors(t *testing.T) {
-	for _, c := range [][2]string{{"2026-11-22", "2026-11-16"}, {"yesterday", ""}, {"", "2026-13-01"}} {
-		if _, _, err := ParseLogbookRange(c[0], c[1], time.UTC); err == nil {
+	for _, c := range [][2]string{{"2026-11-22", "2026-11-16"}, {"fortnight", ""}, {"", "2026-13-01"}} {
+		if _, _, err := ParseLogbookRange(c[0], c[1], time.Now(), time.Monday); err == nil {
 			t.Errorf("ParseLogbookRange(%q, %q) succeeded, want an error", c[0], c[1])
 		}
 	}
-	if _, _, err := ParseLogbookRange("2026-11-16", "2026-11-16", time.UTC); err != nil {
+	if _, _, err := ParseLogbookRange("2026-11-16", "2026-11-16", time.Now(), time.Monday); err != nil {
 		t.Errorf("a one-day range failed: %v", err)
 	}
 }

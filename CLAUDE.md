@@ -28,6 +28,8 @@ Three write/read paths, chosen deliberately:
 
 **Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Managed in `internal/things/auth.go`.
 
+**Logbook horizons** (`last-week`, `30d`, `2026-10`, …) resolve in `internal/things/horizon.go` to half-open ranges of local days; the week start comes from the user's calendar (`calendar_darwin.go`).
+
 **Timestamps:** `creationDate`, `userModificationDate`, `stopDate` and `TMSettings.manualLogDate` are Unix seconds, not Core Data's 2001-based seconds (`unixToTime` in `db.go`). `startDate` and `deadline` use Things' packed date encoding (`decodeThingsDate`). To check a query against real data, open the database read-only: `sqlite3 -readonly "file:$DB?mode=ro"`.
 
 ## Package layout

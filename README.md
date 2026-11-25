@@ -72,7 +72,15 @@ things logbook --since 2026-01-01
 things logbook --until 2026-03-01
 things logbook --since 2026-01-01 --until 2026-03-31
 things logbook --all
+
+# Named horizons: whole local days, weeks start on your calendar's first day
+things logbook last-week --md
+things logbook 2026-10 --md
+things logbook 30d
+things logbook --since last-month --until yesterday
 ```
+
+A horizon is one of `today`, `yesterday`, `this-week`, `last-week`, `this-month`, `last-month`, `this-year`, `last-year`, `Nd` (the last N days, today included), `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. `--since` and `--until` take the same words, using the first and last day of each. Text output starts with the range it covers.
 
 `things logbook` alone shows the newest 50 items and says on stderr when there are more. A range (`--since`, `--until`, or both) returns everything finished in it, on or after `--since` and on or before `--until`, in whole local days; add `--limit` to cap it.
 
