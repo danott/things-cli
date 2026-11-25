@@ -228,6 +228,15 @@ things todo update <title_or_id> --reveal
 things todo update <title_or_id> --dry-run
 ```
 
+### Add a note
+
+Appends a paragraph to the notes, after a blank line, as MCP `append_note` does. Works on finished todos too, keeping their status and completion date, so a how-it-went note lands in the logbook. `--append-notes` on `todo update` and `project update` follows the same rule. Requires an auth token.
+
+```bash
+things todo note <title_or_id> "How it went: shipped, import was slow"
+git log -1 --format=%B | things todo note <title_or_id> -
+```
+
 ### Complete, cancel, delete
 
 ```bash

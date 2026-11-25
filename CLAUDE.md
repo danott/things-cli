@@ -56,6 +56,9 @@ go run . todo show <id> --json
 # Complete a todo
 go run . todo complete <id>
 
+# Add a paragraph to its notes (- reads stdin)
+go run . todo note <id> "How it went: ..."
+
 # Complete checklist items (requires replacing ALL items with desired states)
 # Write JSON to a file, then pass with --file (avoids shell quoting issues):
 go run . json --file /path/to/update.json
