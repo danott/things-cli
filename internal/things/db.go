@@ -889,3 +889,61 @@ func decodeReminder(v int64) string {
 	}
 	return fmt.Sprintf("%02d:%02d", (v>>26)&0x1F, (v>>20)&0x3F)
 }
+
+// Usage counts what deleting a tag or an area would touch. Items already in
+// the Trash aren't counted.
+type Usage struct {
+	OpenTodos, FinishedTodos, Projects, Areas, ChildTags int
+}
+
+func (d *DB) count(query string, args ...any) (int, error) {
+	var n int
+	err := d.db.QueryRow(query, args...).Scan(&n)
+	return n, err
+}
+
+// TagUsage counts the todos, projects, areas and child tags carrying a tag.
+func (d *DB) TagUsage(tagID string) (Usage, error) {
+	var u Usage
+	var err error
+	tagged := ` AND EXISTS (SELECT 1 FROM TMTaskTag x WHERE x.tasks = t.uuid AND x.tags = ?)`
+	todos := `SELECT COUNT(DISTINCT t.uuid) FROM TMTask t
+		LEFT JOIN TMTask p ON t.project = p.uuid
+		LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
+		LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
+		WHERE t.type = 0 AND NOT ` + todoInTrash + tagged
+	if u.OpenTodos, err = d.count(todos+` AND t.status = 0`, tagID); err != nil {
+		return u, err
+	}
+	if u.FinishedTodos, err = d.count(todos+` AND t.status IN (2, 3)`, tagID); err != nil {
+		return u, err
+	}
+	if u.Projects, err = d.count(`SELECT COUNT(*) FROM TMTask t WHERE t.type = 1 AND t.trashed = 0`+tagged, tagID); err != nil {
+		return u, err
+	}
+	if u.Areas, err = d.count(`SELECT COUNT(*) FROM TMAreaTag WHERE tags = ?`, tagID); err != nil {
+		return u, err
+	}
+	u.ChildTags, err = d.count(`SELECT COUNT(*) FROM TMTag WHERE parent = ?`, tagID)
+	return u, err
+}
+
+// AreaUsage counts an area's projects and the todos in it: filed in the
+// area, in its projects, or under those projects' headings.
+func (d *DB) AreaUsage(areaID string) (Usage, error) {
+	var u Usage
+	var err error
+	todos := `SELECT COUNT(DISTINCT t.uuid) FROM TMTask t
+		LEFT JOIN TMTask p ON t.project = p.uuid
+		LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
+		LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
+		WHERE t.type = 0 AND NOT ` + todoInTrash + ` AND COALESCE(t.area, p.area, hp.area) = ?`
+	if u.OpenTodos, err = d.count(todos+` AND t.status = 0`, areaID); err != nil {
+		return u, err
+	}
+	if u.FinishedTodos, err = d.count(todos+` AND t.status IN (2, 3)`, areaID); err != nil {
+		return u, err
+	}
+	u.Projects, err = d.count(`SELECT COUNT(*) FROM TMTask WHERE type = 1 AND trashed = 0 AND area = ?`, areaID)
+	return u, err
+}

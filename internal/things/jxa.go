@@ -199,9 +199,9 @@ func RenameTag(oldName, newName string) AppleScript {
 	return AppleScript(script)
 }
 
-// DeleteTag returns the AppleScript that deletes a tag.
-func DeleteTag(name string) AppleScript {
-	script := fmt.Sprintf(`tell application "Things3" to delete tag "%s"`, escapeJS(name))
+// DeleteTag returns the AppleScript that deletes a tag by id.
+func DeleteTag(id string) AppleScript {
+	script := fmt.Sprintf(`tell application "Things3" to delete tag id "%s"`, escapeJS(id))
 	return AppleScript(script)
 }
 
@@ -218,9 +218,9 @@ func RenameArea(oldName, newName string) AppleScript {
 	return AppleScript(script)
 }
 
-// DeleteArea returns the AppleScript that deletes an area.
-func DeleteArea(name string) AppleScript {
-	script := fmt.Sprintf(`tell application "Things3" to delete area "%s"`, escapeJS(name))
+// DeleteArea returns the AppleScript that deletes an area by id; its items go to the Trash.
+func DeleteArea(id string) AppleScript {
+	script := fmt.Sprintf(`tell application "Things3" to delete area id "%s"`, escapeJS(id))
 	return AppleScript(script)
 }
 
@@ -254,9 +254,11 @@ func CancelTodo(id string) AppleScript {
 	return AppleScript(script)
 }
 
-// DeleteTodo returns the AppleScript that moves a todo to Trash.
+// DeleteTodo returns the AppleScript that moves a todo to the Trash.
 func DeleteTodo(id string) AppleScript {
-	script := fmt.Sprintf(`tell application "Things3" to delete to do id "%s"`, escapeJS(id))
+	// `delete` can't find a completed or canceled to-do; moving it to the
+	// Trash works for every status.
+	script := fmt.Sprintf(`tell application "Things3" to move to do id "%s" to list "Trash"`, escapeJS(id))
 	return AppleScript(script)
 }
 

@@ -331,7 +331,8 @@ things area list
 things area list --json
 things area add "Health"
 things area rename "Health" "Wellness"
-things area delete "Wellness"
+things area delete "Wellness"          # says what would go to the Trash, deletes nothing
+things area delete "Wellness" --yes    # deletes it; the area can't be restored
 things area add "TestArea" --dry-run
 ```
 
@@ -343,7 +344,8 @@ things tag list --json
 things tag add "Errand"
 things tag add "Home" --parent "Places"
 things tag rename "Errand" "Errands"
-things tag delete "Errands"
+things tag delete "Errands"            # says what carries the tag, deletes nothing
+things tag delete "Errands" --yes      # deletes it; a tag can't be restored
 ```
 
 ## JSON command

@@ -76,14 +76,3 @@ func newAreaRenameCmd() *cobra.Command {
 		},
 	}
 }
-
-func newAreaDeleteCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "delete <name>",
-		Short: "Delete an area",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScript(things.DeleteArea(args[0]))
-		},
-	}
-}
