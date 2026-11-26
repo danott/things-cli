@@ -19,7 +19,13 @@ class ThingsCli < Formula
     ENV["CGO_ENABLED"] = "1"
     system "go", "build", *std_go_args(ldflags: "-s -w -X main.version=#{version}", output: bin/"things")
     generate_completions_from_executable(bin/"things", "completion", shell_parameter_format: :cobra)
-    pkgshare.install "skills"
+  end
+
+  def caveats
+    <<~EOS
+      To give Claude Code the things skill and MCP server:
+        things setup claude
+    EOS
   end
 
   test do

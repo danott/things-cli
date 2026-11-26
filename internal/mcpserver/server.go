@@ -70,7 +70,7 @@ A todo is a Markdown document:
     id: <id>
     status: open | completed | canceled
     when: today, evening, tomorrow, anytime, someday or YYYY-MM-DD, @HH:MM for a reminder (blank: Inbox)
-    deadline: YYYY-MM-DD (blank: none) (blank: none)
+    deadline: YYYY-MM-DD (blank: none)
     tags: Tag One, Tag Two
     list: <project or area name>
     heading: <heading within that project>

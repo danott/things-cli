@@ -86,6 +86,8 @@ func NewRootCmd(version string) *cobra.Command {
 	addCmd(newJSONCmd(), "manage")
 	addCmd(newAuthCmd(), "manage")
 	addCmd(newMCPCmd(version), "manage")
+	addCmd(newSkillCmd(), "manage")
+	addCmd(newSetupCmd(), "manage")
 	addCmd(newVersionCmd(version), "manage")
 
 	wireFlags(cmd)

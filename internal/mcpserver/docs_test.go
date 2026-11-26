@@ -13,7 +13,7 @@ import (
 	"github.com/danott/things-cli/internal/things"
 )
 
-// The README's MCP table, the work-things-project skill and the server's
+// The README's MCP table, the things skill and the server's
 // instructions are what agents read to decide what to call. These tests fail
 // when they drift from the tools and frontmatter the server actually has.
 
@@ -122,10 +122,16 @@ var skillTool = regexp.MustCompile("`([a-z]+_[a-z_]+)")
 
 func TestSkillNamesOnlyRegisteredTools(t *testing.T) {
 	tools := registeredTools(t)
-	skill := readRepoFile(t, "../../skills/work-things-project/SKILL.md")
+	args := map[string]bool{}
+	for _, a := range tools {
+		for _, name := range a {
+			args[name] = true
+		}
+	}
+	skill := readRepoFile(t, "../../skills/things/SKILL.md")
 	for _, m := range skillTool.FindAllStringSubmatch(skill, -1) {
-		if _, ok := tools[m[1]]; !ok {
-			t.Errorf("SKILL.md names %q, which the server doesn't register", m[1])
+		if _, ok := tools[m[1]]; !ok && !args[m[1]] {
+			t.Errorf("SKILL.md names %q, which is no tool or argument the server registers", m[1])
 		}
 	}
 }

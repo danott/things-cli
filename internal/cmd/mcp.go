@@ -14,7 +14,10 @@ func newMCPCmd(version string) *cobra.Command {
 Desktop and other MCP clients. It reads from the Things database and writes
 through the URL scheme, with the same Markdown todo document todo show prints.
 
-Claude Code:
+Claude Code, with the things skill:
+  things setup claude
+
+Or by hand:
   claude mcp add --scope user things -- "$(command -v things)" mcp`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

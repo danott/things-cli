@@ -27,6 +27,12 @@ go build -o ~/go/bin/things .
 
 The SQLite driver needs CGO, so install the Xcode Command Line Tools first (`xcode-select --install`).
 
+Then connect Claude Code, which installs the [agent skill](#agent-skill) and registers the [MCP server](#mcp-server):
+
+```bash
+things setup claude
+```
+
 ## Auth token
 
 Some commands (`todo update`, `todo duplicate`, `todo incomplete`, `todo note`, `project update`, `json` with updates, and the writes `things mcp` makes) require a Things auth token. Most setups need no step at all: with **Things > Settings > General > Enable Things URLs** turned on, things-cli reads the token from the Things database.
@@ -474,7 +480,7 @@ Example — create a project with headings and todos in one shot:
 | `complete_todo(id, note?, completed_at?)` | Ticks it off; `note` adds how it went as a paragraph, and `completed_at` files it on the day it was really done, in one write |
 | `list_logbook(horizon? \| since? \| until?, project?, area?, tag?, status?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
-Register the installed binary. Homebrew puts it at `/opt/homebrew/bin/things` (`$(brew --prefix)/bin/things`), which stays put across upgrades; from source, use wherever you built it.
+`things setup claude` registers it with Claude Code, along with the [agent skill](#agent-skill). It uses the `things` on your `PATH`, such as Homebrew's `/opt/homebrew/bin/things`, which stays put across upgrades, and leaves a `things` server that's already registered alone. To register it by hand:
 
 ```bash
 claude mcp add --scope user things -- /opt/homebrew/bin/things mcp
@@ -488,26 +494,18 @@ For Claude Desktop, add it to `~/Library/Application Support/Claude/claude_deskt
 
 The app that starts the server needs access to Things' data: allow it under **System Settings › Privacy & Security › Files & Folders**.
 
-### The work-things-project skill
+## Agent skill
 
-`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. It moves each to-do through four tags, Ready, Working, Question and Review, with `change_tags`, so they must exist in Things first:
-
-```bash
-things tag add Ready
-things tag add Working
-things tag add Question
-things tag add Review
-```
-
-Link it into Claude Code. Homebrew installs it with the binary:
+The `things` skill teaches an agent the todo document, when to use each MCP tool, the CLI commands agents need most, and what to ask before changing (in [`skills/things/SKILL.md`](skills/things/SKILL.md)). It ships inside the binary, so the installed skill always matches the installed version; install it again after an upgrade.
 
 ```bash
-ln -s "$(brew --prefix)/opt/things-cli/share/things-cli/skills/work-things-project" ~/.claude/skills/work-things-project
+things setup claude                            # the skill and the MCP server, for Claude Code
+things skill install                           # just the skill, into ~/.claude/skills/things
+things skill install --dir ~/.agents/skills    # for another agent: the folder it loads skills from
+things skill show                              # print it
 ```
 
-From a source checkout, link `skills/work-things-project` in the clone instead.
-
-Then, in any repo: `/loop work the Things project <name>`.
+A workflow of your own, such as working a project's to-dos tagged Ready, fits in a skill of your own that leans on this one.
 
 ## Version
 

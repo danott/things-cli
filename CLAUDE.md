@@ -40,7 +40,7 @@ Three write/read paths, chosen deliberately:
 - `internal/editor/` — Opens `$EDITOR` on a temp file for `--edit`.
 - `internal/mcpserver/` — MCP server behind `things mcp` (stdio). Reads from the DB, writes through the URL scheme, and waits for each write to appear in the DB before answering (`things.Applier` in `apply.go`, shared with the CLI's write commands, which wait unless `--no-wait`). Tests use a fake Store that applies the opened URLs.
 - The MCP host needs Automation access to Things for `move_todo` to the Inbox, its one AppleScript write.
-- `skills/work-things-project/` — Claude Code skill that drives the MCP tools; linked from `~/.claude/skills/`. `internal/mcpserver/docs_test.go` checks the skill, the README's MCP table and the server instructions against the registered tools and frontmatter, so update them with the server.
+- `skills/things/` — the agent skill that ships with the CLI: the todo document, the MCP tools and the CLI. `skills/skills.go` embeds it, and `things skill install` / `things setup claude` (`internal/cmd/skill.go`, `setup.go`) write it out, so it always matches the binary. `internal/mcpserver/docs_test.go` checks the skill, the README's MCP table and the server instructions against the registered tools and frontmatter, and `internal/cmd/skill_test.go` checks every `things …` command the skill shows, so update them with the server and the command tree.
 
 ## Using the CLI to manage Things
 
