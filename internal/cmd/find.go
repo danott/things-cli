@@ -15,10 +15,11 @@ func newFindCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "find <query>",
 		Short: "Find lists, areas, projects, tags and to-dos by name, like Quick Find",
-		Long: `Find things by part of their name, grouped as Things' Quick Find groups them:
-Lists, Areas, Projects, Tags and To-Dos, each in Things' order. Matching ignores
-case and accents. --deep also searches notes, checklists and finished items,
-as Continue Search does, in a last group that says what matched.`,
+		Long: `Find things by part of their name, as Things' Quick Find does: lists, areas,
+projects and tags first, then to-dos, open or finished but not yet logged,
+repeating ones included. Any part of a name matches, ignoring case and accents;
+headings don't. --deep does what Continue Search does: to-dos also match by
+notes or checklist, and a Logbook section adds logged items with their dates.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			query := strings.Join(args, " ")
@@ -50,82 +51,97 @@ as Continue Search does, in a last group that says what matched.`,
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&deep, "deep", false, "also search notes, checklists and finished items")
+	cmd.Flags().BoolVar(&deep, "deep", false, "also search notes, checklists and the Logbook, like Continue Search")
 	cmd.Flags().BoolVar(&gui, "gui", false, "open Things' search window instead")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show ids")
 	return cmd
 }
 
+// printFind prints as Quick Find shows it: lists, areas, projects and
+// tags first, then to-dos with where they are, then (with --deep) the
+// Logbook with dates.
 func printFind(r things.FindResult, verbose, markdown bool) {
-	type row struct{ name, id, note string }
-	var groups []struct {
-		title string
-		rows  []row
-	}
-	add := func(title string, rows []row) {
-		if len(rows) > 0 {
-			groups = append(groups, struct {
-				title string
-				rows  []row
-			}{title, rows})
-		}
-	}
-	var rows []row
+	type row struct{ mark, name, note, id string }
+	var top, todos, logbook []row
 	for _, l := range r.Lists {
-		rows = append(rows, row{l.Name, l.ID, ""})
+		top = append(top, row{"", l.Name, "list", l.ID})
 	}
-	add("Lists", rows)
-	rows = nil
 	for _, a := range r.Areas {
-		rows = append(rows, row{a.Name, a.ID, ""})
+		top = append(top, row{"", a.Name, "area", a.ID})
 	}
-	add("Areas", rows)
-	rows = nil
 	for _, p := range r.Projects {
-		rows = append(rows, row{p.Name, p.ID, p.AreaName})
+		top = append(top, row{"", p.Name, "project", p.ID})
 	}
-	add("Projects", rows)
-	rows = nil
 	for _, t := range r.Tags {
-		rows = append(rows, row{t.Name, t.ID, ""})
+		top = append(top, row{"", t.Name, "tag", t.ID})
 	}
-	add("Tags", rows)
-	rows = nil
+	todoRow := func(t things.FindTodo, dated bool) row {
+		mark := "[ ]"
+		switch t.Status {
+		case things.StatusCompleted:
+			mark = "[x]"
+		case things.StatusCanceled:
+			mark = "[-]"
+		}
+		var notes []string
+		if dated {
+			stop := t.CompletionDate
+			if stop == nil {
+				stop = t.CancellationDate
+			}
+			if stop != nil {
+				notes = append(notes, stop.Local().Format("2006-01-02"))
+			}
+		}
+		if where := t.ProjectName; where != "" {
+			notes = append(notes, where)
+		} else if t.AreaName != "" {
+			notes = append(notes, t.AreaName)
+		}
+		if t.Repeating {
+			notes = append(notes, "repeating")
+		}
+		if t.Matched != "name" {
+			notes = append(notes, "in "+t.Matched)
+		}
+		return row{mark, t.Name, strings.Join(notes, ", "), t.ID}
+	}
 	for _, t := range r.Todos {
-		where := t.ProjectName
-		if where == "" {
-			where = t.AreaName
-		}
-		rows = append(rows, row{t.Name, t.ID, where})
+		todos = append(todos, todoRow(t, false))
 	}
-	add("To-Dos", rows)
-	rows = nil
-	for _, m := range r.More {
-		note := "in " + m.Matched
-		if m.Status != things.StatusOpen {
-			note += ", " + string(m.Status)
-		}
-		rows = append(rows, row{m.Name, m.ID, note})
+	for _, t := range r.Logbook {
+		logbook = append(logbook, todoRow(t, true))
 	}
-	add("More", rows)
-	if len(groups) == 0 {
+	if len(top)+len(todos)+len(logbook) == 0 {
 		fmt.Fprintln(stderr, "Nothing found.")
 		return
 	}
-	for i, g := range groups {
-		if i > 0 {
+	section := func(title string, rows []row, first bool) {
+		if len(rows) == 0 {
+			return
+		}
+		if !first {
 			fmt.Fprintln(stdout)
 		}
-		if markdown {
-			fmt.Fprintf(stdout, "## %s\n\n", g.title)
-		} else {
-			fmt.Fprintf(stdout, "%s\n\n", g.title)
+		if title != "" {
+			if markdown {
+				fmt.Fprintf(stdout, "## %s\n\n", title)
+			} else {
+				fmt.Fprintf(stdout, "%s\n\n", title)
+			}
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		for _, r := range g.rows {
+		for _, r := range rows {
 			line := "  " + r.name
+			if r.mark != "" {
+				line = r.mark + " " + r.name
+			}
 			if markdown {
-				line = "- " + r.name
+				if r.mark != "" {
+					line = "- " + r.mark + " " + r.name
+				} else {
+					line = "- " + r.name
+				}
 			}
 			if r.note != "" {
 				line += "\t" + r.note
@@ -137,4 +153,7 @@ func printFind(r things.FindResult, verbose, markdown bool) {
 		}
 		tw.Flush()
 	}
+	section("", top, true)
+	section("", todos, len(top) == 0)
+	section("Logbook", logbook, len(top)+len(todos) == 0)
 }

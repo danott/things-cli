@@ -256,10 +256,10 @@ var fakeTags = []string{"Ready", "Work", "Working", "a", "b", "x", "y"}
 // Find matches the fake's todos by name, through the real matcher.
 func (f *fakeThings) Find(query string, deep bool) (things.FindResult, error) {
 	r := things.FindResult{Lists: []things.FindList{}, Areas: []things.Area{}, Projects: []things.Project{},
-		Tags: []things.Tag{}, Todos: []things.Todo{}, More: []things.FindMore{}}
+		Tags: []things.Tag{}, Todos: []things.FindTodo{}, Logbook: []things.FindTodo{}}
 	for _, t := range f.all() {
 		if things.Matches(query, t.Name) {
-			r.Todos = append(r.Todos, t)
+			r.Todos = append(r.Todos, things.FindTodo{Todo: t, Matched: "name"})
 		}
 	}
 	return r, nil
@@ -1008,7 +1008,7 @@ func TestCreateProject(t *testing.T) {
 func TestFind(t *testing.T) {
 	f := newFake(things.Todo{ID: "a", Name: "Visit the Café", Status: things.StatusOpen})
 	text, isErr := call(t, connect(t, f), "find", map[string]any{"query": "cafe"})
-	if isErr || !strings.Contains(text, `"id":"a"`) || !strings.Contains(text, `"lists":[]`) || !strings.Contains(text, `"more":[]`) {
+	if isErr || !strings.Contains(text, `"id":"a"`) || !strings.Contains(text, `"lists":[]`) || !strings.Contains(text, `"logbook":[]`) {
 		t.Errorf("find = %s", text)
 	}
 }

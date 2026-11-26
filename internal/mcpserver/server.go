@@ -234,9 +234,10 @@ func New(o Options) *mcp.Server {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "find",
-		Description: "Finds lists, areas, projects, tags and open to-dos by part of their name, as Things' Quick Find does; " +
-			"case and accents don't matter. deep also searches notes, checklists and finished items, in a last group, " +
-			"more, that says what matched. Every item has its id.",
+		Description: "Finds lists, areas, projects, tags and to-dos (open, or finished but not yet logged, repeating " +
+			"ones included) by any part of their name, as Things' Quick Find does; case and accents don't matter. " +
+			"deep does what Continue Search does: to-dos also match by notes or checklist, and a logbook group adds " +
+			"logged items. Each to-do says what matched; every item has its id.",
 		Annotations: read,
 	}, s.find)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -1011,7 +1012,7 @@ func (s *server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in c
 
 type findIn struct {
 	Query string `json:"query" jsonschema:"part of a name, e.g. kitch for Kitchen Remodel"`
-	Deep  bool   `json:"deep,omitempty" jsonschema:"also notes, checklists and finished items"`
+	Deep  bool   `json:"deep,omitempty" jsonschema:"also notes, checklists and the Logbook, like Continue Search"`
 }
 
 func (s *server) find(_ context.Context, _ *mcp.CallToolRequest, in findIn) (*mcp.CallToolResult, things.FindResult, error) {

@@ -2,16 +2,18 @@ package things
 
 import (
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
 
-// Find works like Things' Quick Find: names first, grouped as Lists,
-// Areas, Projects, Tags and To-Dos, each group in Things' own order. With
-// deep it also does what Continue Search does: a last group, More, with
-// to-dos and projects whose notes or checklist match, and finished ones.
-// Matching ignores case and accents ("cafe" finds "Café").
+// Find works like Things' Quick Find (checked against the iOS app): lists,
+// areas, projects and tags first, then to-dos, open or finished but not yet
+// logged, repeat templates included, each matched anywhere in its name.
+// Headings never match. With deep it does what Continue Search does: to-dos
+// also match by notes or checklist, and a Logbook group adds logged items,
+// newest first. Matching ignores case and accents ("cafe" finds "Café").
 
 // FindList is a built-in list, such as Today.
 type FindList struct {
@@ -19,13 +21,11 @@ type FindList struct {
 	Name string `json:"name"`
 }
 
-// FindMore is a deep match and what it matched: name, notes or checklist.
-type FindMore struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Status    Status `json:"status"`
-	IsProject bool   `json:"isProject,omitempty"`
-	Matched   string `json:"matched"`
+// FindTodo is a to-do Find matched, and what matched: name, notes or
+// checklist.
+type FindTodo struct {
+	Todo
+	Matched string `json:"matched"`
 }
 
 // FindResult is every group, each an array even when empty.
@@ -34,8 +34,8 @@ type FindResult struct {
 	Areas    []Area     `json:"areas"`
 	Projects []Project  `json:"projects"`
 	Tags     []Tag      `json:"tags"`
-	Todos    []Todo     `json:"todos"`
-	More     []FindMore `json:"more"`
+	Todos    []FindTodo `json:"todos"`
+	Logbook  []FindTodo `json:"logbook"`
 }
 
 // FindLists are the built-in lists Quick Find offers, in sidebar order.
@@ -63,9 +63,9 @@ func Matches(query, text string) bool {
 	return q != "" && strings.Contains(Fold(text), q)
 }
 
-// Find searches by name, and with deep, notes, checklists and finished items.
+// Find searches by name, and with deep, notes, checklists and the Logbook.
 func (d *DB) Find(query string, deep bool) (FindResult, error) {
-	r := FindResult{Lists: []FindList{}, Areas: []Area{}, Projects: []Project{}, Tags: []Tag{}, Todos: []Todo{}, More: []FindMore{}}
+	r := FindResult{Lists: []FindList{}, Areas: []Area{}, Projects: []Project{}, Tags: []Tag{}, Todos: []FindTodo{}, Logbook: []FindTodo{}}
 	for _, l := range FindLists {
 		if Matches(query, l.Name) {
 			r.Lists = append(r.Lists, l)
@@ -98,61 +98,63 @@ func (d *DB) Find(query string, deep bool) (FindResult, error) {
 			r.Tags = append(r.Tags, t)
 		}
 	}
-	rows, err := d.db.Query(todosQuery + ` AND t.status = 0 AND t.rt1_recurrenceRule IS NULL GROUP BY t.uuid ORDER BY t."index"`)
-	if err != nil {
-		return r, err
-	}
-	open, err := d.scanTodos(rows)
-	rows.Close()
-	if err != nil {
-		return r, err
-	}
-	for _, t := range open {
-		if Matches(query, t.Name) {
-			r.Todos = append(r.Todos, t)
+
+	var checklists map[string][]ChecklistItem
+	if deep {
+		if checklists, err = d.checklistItemsByTask(); err != nil {
+			return r, err
 		}
 	}
-	if !deep {
-		return r, nil
-	}
-
-	checklists, err := d.checklistItemsByTask()
-	if err != nil {
-		return r, err
-	}
-	matched := func(name, notes, id string) string {
+	matched := func(t Todo) string {
 		switch {
-		case Matches(query, name):
+		case Matches(query, t.Name):
 			return "name"
-		case Matches(query, notes):
+		case !deep:
+			return ""
+		case Matches(query, t.Notes):
 			return "notes"
 		}
-		for _, it := range checklists[id] {
+		for _, it := range checklists[t.ID] {
 			if Matches(query, it.Name) {
 				return "checklist"
 			}
 		}
 		return ""
 	}
-	// Open to-dos and projects matching by notes or checklist.
-	for _, t := range open {
-		if m := matched(t.Name, t.Notes, t.ID); m != "" && m != "name" {
-			r.More = append(r.More, FindMore{ID: t.ID, Name: t.Name, Status: t.Status, Matched: m})
-		}
-	}
-	for _, p := range projects {
-		if m := matched(p.Name, p.Notes, p.ID); m != "" && m != "name" {
-			r.More = append(r.More, FindMore{ID: p.ID, Name: p.Name, Status: p.Status, IsProject: true, Matched: m})
-		}
-	}
-	// Finished ones, newest first, as Continue Search adds the Logbook.
-	logbook, err := d.ListLogbook(LogbookOptions{Limit: -1})
+
+	// Open to-dos, then those finished since Things last logged, with
+	// repeat templates last, as Quick Find and Search list them.
+	rows, err := d.db.Query(todosQuery + ` AND (t.status = 0 OR (t.status IN (2, 3) AND t.stopDate >
+		(SELECT manualLogDate FROM TMSettings LIMIT 1))) GROUP BY t.uuid
+		ORDER BY t.status <> 0, t.rt1_recurrenceRule IS NOT NULL, t."index"`)
 	if err != nil {
 		return r, err
 	}
-	for _, t := range logbook {
-		if m := matched(t.Name, t.Notes, t.ID); m != "" {
-			r.More = append(r.More, FindMore{ID: t.ID, Name: t.Name, Status: t.Status, IsProject: t.IsProject, Matched: m})
+	live, err := d.scanTodos(rows)
+	rows.Close()
+	if err != nil {
+		return r, err
+	}
+	for _, t := range live {
+		if m := matched(t); m != "" {
+			r.Todos = append(r.Todos, FindTodo{Todo: t, Matched: m})
+		}
+	}
+	if !deep {
+		return r, nil
+	}
+	cutoff, err := d.logCutoff()
+	if err != nil {
+		return r, err
+	}
+	cutoff = cutoff.Add(time.Millisecond) // Until is exclusive; logged means at or before
+	logged, err := d.ListLogbook(LogbookOptions{Limit: -1, Until: &cutoff})
+	if err != nil {
+		return r, err
+	}
+	for _, t := range logged {
+		if m := matched(t); m != "" {
+			r.Logbook = append(r.Logbook, FindTodo{Todo: t, Matched: m})
 		}
 	}
 	return r, nil

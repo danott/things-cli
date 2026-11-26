@@ -152,13 +152,13 @@ things logbook --md --all > "Things Logbook.md"
 ## Find
 
 ```bash
-things find kitch                # names: Lists, Areas, Projects, Tags, To-Dos, like Quick Find
-things find cafe --deep          # also notes, checklists and finished items, as Continue Search does
+things find kitch                # names, like Quick Find: lists, areas, projects, tags, then to-dos
+things find cafe --deep          # also notes and checklists, plus the Logbook, like Continue Search
 things find kitch --json         # every group as an array, every item with its id
 things find kitch --gui          # open Things' search window instead
 ```
 
-Matching ignores case and accents (`cafe` finds `Café`). Groups print in the order Quick Find's article describes; that order hasn't been checked against the app's popover yet.
+Any part of a name matches (`offe` finds "Clean coffee pot"), ignoring case and accents (`cafe` finds `Café`); headings don't. As in Quick Find, to-dos include ones finished but not yet logged and repeating templates; unlike it, `things find` shows every match, not the first three. Checked against Things on iOS.
 
 ## Todos
 
@@ -452,7 +452,7 @@ Example — create a project with headings and todos in one shot:
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
-| `find(query, deep?)` | Lists, areas, projects, tags and open to-dos by part of their name, like Quick Find; `deep` adds notes, checklists and finished items |
+| `find(query, deep?)` | Lists, areas, projects, tags and to-dos by any part of their name, like Quick Find; `deep` adds notes, checklists and the Logbook, like Continue Search |
 | `list_tags` | Every tag: id, name and parent |
 | `schedule_todo(id, when?, deadline?)` | Changes when it starts (`today`, `evening`, `tomorrow`, `anytime`, `someday`, `YYYY-MM-DD`, with `@HH:MM` for a reminder) and its deadline (`""` removes it) |
 | `move_todo(id, to, heading?)` | Moves it to the Inbox (through AppleScript, so the MCP host needs Automation access to Things) or to a project or area, optionally under a heading |
