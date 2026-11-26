@@ -9,6 +9,7 @@ import (
 
 func newTodoIncompleteCmd() *cobra.Command {
 	var authToken string
+	var noWait bool
 	cmd := &cobra.Command{
 		Use:   "incomplete <title_or_id>",
 		Short: "Mark a completed or canceled todo as incomplete",
@@ -27,10 +28,18 @@ func newTodoIncompleteCmd() *cobra.Command {
 				fmt.Println(b.Redacted())
 				return nil
 			}
-			return b.Open()
+			if noWait {
+				return b.Open()
+			}
+			db, err := waitDB()
+			if err != nil {
+				return err
+			}
+			return waitUpdate(db, id, opens(b), []things.Check{things.StatusCheck(things.StatusOpen)})
 		},
 	}
 	cmd.Flags().StringVar(&authToken, "auth-token", "", "Things auth token (overrides env/keychain)")
+	addNoWaitFlag(cmd, &noWait)
 	return cmd
 }
 

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -13,6 +14,7 @@ func newTodoUpdateCmd() *cobra.Command {
 		authToken string
 		flagEdit  bool
 		flagFile  string
+		noWait    bool
 	)
 
 	cmd := &cobra.Command{
@@ -72,16 +74,19 @@ or else the document's id:. Either way only what changed is sent.`,
 				if err != nil {
 					return err
 				}
-				for _, b := range urls {
-					if flagDryRun {
+				if flagDryRun {
+					for _, b := range urls {
 						fmt.Println(b.Redacted())
-						continue
 					}
-					if err := b.Open(); err != nil {
-						return err
-					}
+					return nil
 				}
-				return nil
+				if err := things.CheckNames(db, change.Tags, change.List); err != nil {
+					return err
+				}
+				if noWait {
+					return opens(urls...)()
+				}
+				return waitUpdate(db, todo.ID, opens(urls...), change.Checks(time.Now()))
 			}
 
 			if len(args) == 0 {
@@ -99,17 +104,32 @@ or else the document's id:. Either way only what changed is sent.`,
 				_, opts.AppendNotes = things.AppendedNotes(todo.Notes, opts.AppendNotes)
 			}
 			b := things.UpdateTodo(todo.ID, token, opts)
-			clearEmptyFlags(cmd, b, "deadline", "notes")
+			cleared := clearEmptyFlags(cmd, b, "deadline", "notes")
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil
 			}
-			return b.Open()
+			if err := things.CheckNames(db, append(splitComma(opts.Tags), splitComma(opts.AddTags)...), opts.List); err != nil {
+				return err
+			}
+			if noWait {
+				return b.Open()
+			}
+			checks := things.UpdateChecks(opts, time.Now())
+			for _, name := range cleared {
+				if name == "deadline" {
+					checks = append(checks, things.DeadlineCheck(""))
+				} else {
+					checks = append(checks, things.NotesCheck(""))
+				}
+			}
+			return waitUpdate(db, todo.ID, opens(b), checks)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flagEdit, "edit", false, "open $EDITOR with current todo contents")
 	cmd.Flags().StringVar(&flagFile, "file", "", "read the edited Markdown document from a file, or - for stdin")
+	addNoWaitFlag(cmd, &noWait)
 	cmd.Flags().StringVar(&authToken, "auth-token", "", "Things auth token (overrides env/keychain)")
 	cmd.Flags().StringVar(&opts.Title, "title", "", "new title")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "replace notes")

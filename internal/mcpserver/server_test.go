@@ -45,8 +45,14 @@ func (f *fakeThings) open(raw string) error {
 	switch u.Path {
 	case "/add":
 		now := time.Now()
-		f.todos["new"] = &things.Todo{ID: "new", Name: q.Get("title"), Status: things.StatusOpen,
+		t := &things.Todo{ID: "new", Name: q.Get("title"), Status: things.StatusOpen,
 			Notes: q.Get("notes"), TagNames: q.Get("tags"), CreationDate: &now}
+		for _, item := range strings.Split(q.Get("checklist-items"), "\n") {
+			if item != "" {
+				t.ChecklistItems = append(t.ChecklistItems, things.ChecklistItem{Name: item, Status: things.StatusOpen})
+			}
+		}
+		f.todos["new"] = t
 	case "/update":
 		t := f.todos[q.Get("id")]
 		if add := q.Get("append-notes"); add != "" {
@@ -123,6 +129,12 @@ func (f *fakeThings) open(raw string) error {
 			if c.Attributes.Title != "" {
 				t.Name = c.Attributes.Title
 			}
+			if c.Attributes.Completed {
+				t.Status = things.StatusCompleted
+			}
+			if c.Attributes.Canceled {
+				t.Status = things.StatusCanceled
+			}
 			if c.Attributes.Notes != nil {
 				t.Notes = *c.Attributes.Notes
 			}
@@ -162,13 +174,25 @@ type notFound struct{ id string }
 
 func (e *notFound) Error() string { return "todo not found: " + e.id }
 
-func (f *fakeThings) NewestTodoTitled(title string, since time.Time) (*things.Todo, error) {
+func (f *fakeThings) TodosTitled(title string) ([]things.Todo, error) {
+	var out []things.Todo
 	for _, t := range f.todos {
-		if t.Name == title && t.CreationDate != nil && !t.CreationDate.Before(since) {
-			return f.GetTodo(t.ID)
+		if t.Name == title {
+			out = append(out, *t)
 		}
 	}
-	return nil, nil
+	return out, nil
+}
+
+// fakeTags are the tags the fake has; a write naming another fails first.
+var fakeTags = []string{"Ready", "Work", "Working", "a", "b", "x", "y"}
+
+func (f *fakeThings) ListTags() ([]things.Tag, error) {
+	var tags []things.Tag
+	for _, n := range fakeTags {
+		tags = append(tags, things.Tag{ID: "tag-" + n, Name: n})
+	}
+	return tags, nil
 }
 
 func (f *fakeThings) all() []things.Todo {
@@ -404,11 +428,19 @@ func TestRemovingTheLastTagClearsThem(t *testing.T) {
 	}
 }
 
+func TestUnknownTagFailsBeforeWriting(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	text, isErr := call(t, connect(t, f), "add_tag", map[string]any{"id": "a", "tag": "Nope"})
+	if !isErr || !strings.Contains(text, `no tag "Nope"`) || !strings.Contains(text, "Ready") || len(f.opened) != 0 {
+		t.Errorf("add_tag = %v %s, opened %v", isErr, text, f.opened)
+	}
+}
+
 func TestUnappliedWriteIsAnError(t *testing.T) {
 	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
 	f.ignore = true
-	text, isErr := call(t, connect(t, f), "add_tag", map[string]any{"id": "a", "tag": "Nope"})
-	if !isErr || !strings.Contains(text, "already exist") {
+	text, isErr := call(t, connect(t, f), "add_tag", map[string]any{"id": "a", "tag": "Work"})
+	if !isErr || !strings.Contains(text, "Things didn't apply: tags (asked +Work, has none)") {
 		t.Errorf("add_tag = %v %s", isErr, text)
 	}
 }
@@ -698,5 +730,74 @@ func TestWriteTodoSendsOnlyWhatChanged(t *testing.T) {
 	text, isErr = call(t, cs, "write_todo", map[string]any{"markdown": cleared})
 	if isErr || !strings.Contains(text, "deadline: \n") || !strings.Contains(f.opened[len(f.opened)-1], "deadline=&") && !strings.HasSuffix(f.opened[len(f.opened)-1], "deadline=") {
 		t.Errorf("clearing the deadline: %v\n%s", f.opened, text)
+	}
+}
+
+func TestWriteTodoNamesWhatThingsDropped(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	cs := connect(t, f)
+	doc, _ := call(t, cs, "get_todo", map[string]any{"id": "a"})
+	doc = strings.NewReplacer("when: \n", "when: 2026-12-01\n", "deadline: \n", "deadline: 2026-12-24\n", "list: \n", "list: Work\n").Replace(doc)
+	f.ignore = true
+	text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc})
+	for _, want := range []string{"Things didn't apply", "when (asked 2026-12-01, has none)", "deadline (asked 2026-12-24", "list (asked Work"} {
+		if !isErr || !strings.Contains(text, want) {
+			t.Errorf("want %q in %s", want, text)
+		}
+	}
+}
+
+func TestWriteTodoWithAPaddedTitle(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A ", Status: things.StatusOpen})
+	cs := connect(t, f)
+	doc, _ := call(t, cs, "get_todo", map[string]any{"id": "a"})
+	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc}); isErr {
+		t.Errorf("unedited padded title: %s", text)
+	}
+	doc = strings.Replace(doc, "status: open", "status: completed", 1)
+	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc}); isErr {
+		t.Errorf("padded title, edited: %s", text)
+	}
+}
+
+func TestWriteTodoChecksNamesFirst(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	cs := connect(t, f)
+	for _, doc := range []string{
+		"---\ntags: Nope\n---\n\n# New\n",
+		"---\nlist: Nowhere\n---\n\n# New\n",
+		"---\nid: a\ntags: Nope\n---\n\n# A\n",
+		"---\nid: a\nlist: Nowhere\n---\n\n# A\n",
+	} {
+		text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": doc})
+		if !isErr || !strings.Contains(text, "Things has no") {
+			t.Errorf("%q: %s", doc, text)
+		}
+	}
+	if len(f.opened) != 0 {
+		t.Errorf("opened %v", f.opened)
+	}
+}
+
+func TestDroppedSecondCreateIsAnError(t *testing.T) {
+	f := newFake()
+	cs := connect(t, f)
+	if text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": "# Same\n"}); isErr {
+		t.Fatal(text)
+	}
+	f.ignore = true
+	text, isErr := call(t, cs, "write_todo", map[string]any{"markdown": "# Same\n"})
+	if !isErr || !strings.Contains(text, "no new todo") {
+		t.Errorf("second create = %s", text)
+	}
+}
+
+func TestAppendNoteWritesEvenWhenTheNotesEndWithIt(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, Notes: "Tests still fail"})
+	if text, isErr := call(t, connect(t, f), "append_note", map[string]any{"id": "a", "text": "fail"}); isErr || len(f.opened) != 1 {
+		t.Errorf("append_note = %s, opened %v", text, f.opened)
+	}
+	if got := f.todos["a"].Notes; got != "Tests still fail\n\nfail" {
+		t.Errorf("notes = %q", got)
 	}
 }

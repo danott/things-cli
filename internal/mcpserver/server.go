@@ -38,7 +38,8 @@ type Store interface {
 	GetProject(titleOrID string) (*things.Project, error)
 	ResolveArea(titleOrID string) (*things.Area, error)
 	ResolveTag(titleOrID string) (*things.Tag, error)
-	NewestTodoTitled(title string, since time.Time) (*things.Todo, error)
+	TodosTitled(title string) ([]things.Todo, error)
+	ListTags() ([]things.Tag, error)
 	ListLogbook(opts things.LogbookOptions) ([]things.Todo, error)
 }
 
@@ -111,8 +112,9 @@ complete_todo change one thing and keep the rest.
 list_logbook returns what was finished over a horizon such as last-week or
 2026-10, as Markdown with each item's notes: that is where how it went lives.
 
-Every write waits until Things has applied it and answers with the todo as it
-now is. Nothing here deletes a todo.`
+Every write waits until Things shows every field it sent and answers with the
+todo as it now is, or with an error naming each field Things didn't apply. A
+tag, project or area that doesn't exist fails before anything is written. Nothing here deletes a todo.`
 
 // New returns the MCP server, ready to Run on a transport.
 func New(o Options) *mcp.Server {
@@ -568,6 +570,9 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 	if change.Empty() {
 		return document(current, ""), nil, nil
 	}
+	if err := things.CheckNames(s.Store, change.Tags, change.List); err != nil {
+		return nil, nil, err
+	}
 	token, err := s.AuthToken()
 	if err != nil {
 		return nil, nil, err
@@ -576,59 +581,22 @@ func (s *server) updateTodo(ctx context.Context, id, src string) (*mcp.CallToolR
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, b := range urls {
-		if err := s.Open(b.Build()); err != nil {
-			return nil, nil, err
-		}
-	}
-	t, err := s.waitFor(ctx, current.ID, change.Applied)
-	if err != nil {
-		return nil, nil, err
-	}
-	if t == nil {
-		return nil, nil, errors.New("Things didn't apply the change in time; get_todo shows what it has")
-	}
-	return document(t, ""), nil, nil
+	return s.apply(ctx, current.ID, urls, change.Checks(s.Now()))
 }
 
 func (s *server) createTodo(ctx context.Context, src string) (*mcp.CallToolResult, any, error) {
-	title, opts, b, err := things.AddFromMarkdown(src)
+	title, opts, items, b, err := things.AddFromMarkdown(src)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Creation dates are whole-ish seconds; allow for rounding.
-	since := time.Now().Add(-2 * time.Second)
-	if err := s.Open(b.Build()); err != nil {
+	if err := things.CheckNames(s.Store, splitTags(opts.Tags), opts.List); err != nil {
 		return nil, nil, err
 	}
-
-	var made *things.Todo
-	for deadline := time.Now().Add(s.Timeout); made == nil; {
-		if made, err = s.Store.NewestTodoTitled(title, since); err != nil {
-			return nil, nil, err
-		}
-		if made == nil {
-			if time.Now().After(deadline) {
-				return nil, nil, errors.New("Things didn't create the todo in time; check the Inbox before trying again")
-			}
-			if err := sleep(ctx, s.Interval); err != nil {
-				return nil, nil, err
-			}
-		}
+	t, note, err := s.applier().Create(ctx, title, s.opener(b), things.AddChecks(opts, items, s.Now()))
+	if err != nil {
+		return nil, nil, err
 	}
 	// The checklist and the rest, as get_todo has them.
-	t, err := s.Store.GetTodo(made.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	var notes []string
-	if opts.List != "" && t.ProjectName != opts.List && t.AreaName != opts.List {
-		notes = append(notes, fmt.Sprintf("Note: Things has no project or area named %q, so this todo is in the Inbox.", opts.List))
-	}
-	if want := things.StatusOpen; opts.Status != nil && *opts.Status != want && t.Status != *opts.Status {
-		notes = append(notes, fmt.Sprintf("Note: the document asked for status %s, but Things created it %s.", *opts.Status, t.Status))
-	}
-	note := strings.Join(notes, "\n")
 	return document(t, note), nil, nil
 }
 
@@ -642,12 +610,12 @@ func (s *server) appendNote(ctx context.Context, _ *mcp.CallToolRequest, in appe
 	if text == "" {
 		return nil, nil, errors.New("nothing to append")
 	}
-	return s.update(ctx, in.ID, func(t *things.Todo) things.UpdateTodoOptions {
-		_, appendValue := things.AppendedNotes(t.Notes, text)
-		return things.UpdateTodoOptions{AppendNotes: appendValue}
-	}, func(t *things.Todo) bool {
-		return strings.HasSuffix(strings.TrimSpace(t.Notes), text)
-	}, "Things didn't add the note in time")
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	_, appendValue := things.AppendedNotes(current.Notes, text)
+	return s.update(ctx, current, things.UpdateTodoOptions{AppendNotes: appendValue}, things.AppendedNotesCheck(text))
 }
 
 type tagIn struct {
@@ -660,11 +628,17 @@ func (s *server) addTag(ctx context.Context, _ *mcp.CallToolRequest, in tagIn) (
 	if tag == "" || strings.Contains(tag, ",") {
 		return nil, nil, errors.New("give one tag name, without commas")
 	}
-	return s.update(ctx, in.ID, func(*things.Todo) things.UpdateTodoOptions {
-		return things.UpdateTodoOptions{AddTags: tag}
-	}, func(t *things.Todo) bool {
-		return slices.Contains(splitTags(t.TagNames), tag)
-	}, fmt.Sprintf("Things didn't add the tag %q: it adds only tags that already exist", tag))
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if slices.Contains(splitTags(current.TagNames), tag) {
+		return document(current, ""), nil, nil
+	}
+	if err := things.CheckNames(s.Store, []string{tag}, ""); err != nil {
+		return nil, nil, err
+	}
+	return s.update(ctx, current, things.UpdateTodoOptions{AddTags: tag}, things.AddedTagsCheck([]string{tag}))
 }
 
 func (s *server) removeTag(ctx context.Context, _ *mcp.CallToolRequest, in tagIn) (*mcp.CallToolResult, any, error) {
@@ -697,19 +671,8 @@ func (s *server) removeTag(ctx context.Context, _ *mcp.CallToolRequest, in tagIn
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.Open(things.JSONCommand(string(payload), token, false).Build()); err != nil {
-		return nil, nil, err
-	}
-	t, err := s.waitFor(ctx, current.ID, func(t *things.Todo) bool {
-		return !slices.Contains(splitTags(t.TagNames), tag)
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if t == nil {
-		return nil, nil, errors.New("Things didn't remove the tag in time")
-	}
-	return document(t, ""), nil, nil
+	return s.apply(ctx, current.ID, []*things.URLBuilder{things.JSONCommand(string(payload), token, false)},
+		[]things.Check{things.TagsCheck(rest)})
 }
 
 type completeTodoIn struct {
@@ -720,81 +683,63 @@ type completeTodoIn struct {
 
 func (s *server) completeTodo(ctx context.Context, _ *mcp.CallToolRequest, in completeTodoIn) (*mcp.CallToolResult, any, error) {
 	note := strings.TrimSpace(in.Note)
-	var at *time.Time
+	o := things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusCompleted)}
 	if in.CompletedAt != "" {
-		t, err := things.ParseCompletedAt(in.CompletedAt, s.Now())
+		at, err := things.ParseCompletedAt(in.CompletedAt, s.Now())
 		if err != nil {
 			return nil, nil, err
 		}
-		at = &t
+		o.CompletionDate = things.CompletionDateParam(at)
 	}
-	return s.update(ctx, in.ID, func(t *things.Todo) things.UpdateTodoOptions {
-		o := things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusCompleted)}
-		if note != "" {
-			_, o.AppendNotes = things.AppendedNotes(t.Notes, note)
-		}
-		if at != nil {
-			o.CompletionDate = things.CompletionDateParam(*at)
-		}
-		return o
-	}, func(t *things.Todo) bool {
-		if t.Status != things.StatusCompleted {
-			return false
-		}
-		if note != "" && !strings.HasSuffix(strings.TrimSpace(t.Notes), note) {
-			return false
-		}
-		if at != nil && (t.CompletionDate == nil || t.CompletionDate.Local().Format("2006-01-02") != at.Local().Format("2006-01-02")) {
-			return false
-		}
-		return true
-	}, "Things didn't complete the todo in time (it can't complete or date a repeating todo this way)")
-}
-
-// update sends one things:///update for an existing todo and waits for done.
-func (s *server) update(ctx context.Context, id string, change func(*things.Todo) things.UpdateTodoOptions, done func(*things.Todo) bool, failed string) (*mcp.CallToolResult, any, error) {
-	current, err := s.Store.GetTodo(id)
+	current, err := s.Store.GetTodo(in.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if done(current) {
+	if current.Status == things.StatusCompleted && note == "" && o.CompletionDate == "" {
 		return document(current, ""), nil, nil
 	}
+	if note != "" {
+		_, o.AppendNotes = things.AppendedNotes(current.Notes, note)
+	}
+	res, out, err := s.update(ctx, current, o, things.UpdateChecks(o, s.Now())...)
+	if errors.Is(err, things.ErrNotApplied) {
+		err = fmt.Errorf("%w (Things can't complete or date a repeating todo this way)", err)
+	}
+	return res, out, err
+}
+
+// update sends one things:///update for an existing todo and waits until
+// every check holds.
+func (s *server) update(ctx context.Context, current *things.Todo, o things.UpdateTodoOptions, checks ...things.Check) (*mcp.CallToolResult, any, error) {
 	token, err := s.AuthToken()
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.Open(things.UpdateTodo(current.ID, token, change(current)).Build()); err != nil {
-		return nil, nil, err
-	}
-	t, err := s.waitFor(ctx, current.ID, done)
+	return s.apply(ctx, current.ID, []*things.URLBuilder{things.UpdateTodo(current.ID, token, o)}, checks)
+}
+
+// apply opens urls in order and answers once Things shows every check, or
+// with an error naming those it doesn't.
+func (s *server) apply(ctx context.Context, id string, urls []*things.URLBuilder, checks []things.Check) (*mcp.CallToolResult, any, error) {
+	t, note, err := s.applier().Update(ctx, id, s.opener(urls...), checks)
 	if err != nil {
 		return nil, nil, err
 	}
-	if t == nil {
-		return nil, nil, errors.New(failed)
-	}
-	return document(t, ""), nil, nil
+	return document(t, note), nil, nil
 }
 
-// waitFor reads the todo until done says Things has applied a write. It
-// answers nil, without an error, when that doesn't happen in time.
-func (s *server) waitFor(ctx context.Context, id string, done func(*things.Todo) bool) (*things.Todo, error) {
-	deadline := time.Now().Add(s.Timeout)
-	for {
-		t, err := s.Store.GetTodo(id)
-		if err != nil {
-			return nil, err
+func (s *server) applier() things.Applier {
+	return things.Applier{Store: s.Store, Timeout: s.Timeout, Interval: s.Interval}
+}
+
+func (s *server) opener(urls ...*things.URLBuilder) func() error {
+	return func() error {
+		for _, u := range urls {
+			if err := s.Open(u.Build()); err != nil {
+				return err
+			}
 		}
-		if done(t) {
-			return t, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, nil
-		}
-		if err := sleep(ctx, s.Interval); err != nil {
-			return nil, err
-		}
+		return nil
 	}
 }
 

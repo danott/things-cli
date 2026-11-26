@@ -16,6 +16,15 @@ import (
 // --completed-at, for todos and projects alike.
 type finishFlags struct {
 	note, noteFile, completedAt string
+	readNote                    func() string // the note script read, once it has
+}
+
+// noteText is the note the script added, or "".
+func (f *finishFlags) noteText() string {
+	if f.readNote == nil {
+		return ""
+	}
+	return strings.TrimSpace(f.readNote())
 }
 
 func (f *finishFlags) register(cmd *cobra.Command) {
@@ -36,6 +45,7 @@ func (f *finishFlags) script(status things.Status, id, currentNotes string, plai
 	}
 	opts := things.FinishOptions{Status: status}
 	note := f.note
+	f.readNote = func() string { return note }
 	if f.noteFile != "" {
 		var b []byte
 		var err error
@@ -48,6 +58,7 @@ func (f *finishFlags) script(status things.Status, id, currentNotes string, plai
 			return nil, fmt.Errorf("read note: %w", err)
 		}
 		note = string(b)
+		f.readNote = func() string { return note }
 	}
 	if f.note != "" || f.noteFile != "" {
 		if strings.TrimSpace(note) == "" {
@@ -68,6 +79,7 @@ func (f *finishFlags) script(status things.Status, id, currentNotes string, plai
 
 func newFinishTodoCmd(use, short string, status things.Status, plain func(string) things.AppleScript) *cobra.Command {
 	var f finishFlags
+	var noWait bool
 	cmd := &cobra.Command{
 		Use:   use + " <title_or_id>",
 		Short: short,
@@ -91,10 +103,23 @@ that's already finished, --completed-at only moves its date.`,
 			if err != nil {
 				return err
 			}
-			return runScript(s)
+			if flagDryRun || noWait {
+				return runScript(s)
+			}
+			checks := []things.Check{things.StatusCheck(status)}
+			if note := f.noteText(); note != "" {
+				checks = append(checks, things.AppendedNotesCheck(note))
+			}
+			if f.completedAt != "" {
+				if at, err := things.ParseCompletedAt(f.completedAt, time.Now()); err == nil {
+					checks = append(checks, things.CompletionDayCheck(at))
+				}
+			}
+			return waitUpdate(db, todo.ID, s.Run, checks)
 		},
 	}
 	f.register(cmd)
+	addNoWaitFlag(cmd, &noWait)
 	return cmd
 }
 

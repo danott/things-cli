@@ -138,6 +138,8 @@ things logbook --md --all > "Things Logbook.md"
 
 ## Todos
 
+Write commands (`todo add`, `update`, `duplicate`, `complete`, `cancel`, `incomplete`) wait up to 5 seconds (longer while Things starts) until the database shows the change, then print `<id>  <title>`, or the todo with `--json` or `--md`. If Things didn't apply part of it, the command exits 1 and names each field, such as `when (asked 2026-12-01, has none)`. A tag, project or area that doesn't exist fails before anything is written, since Things would drop the tag or file the todo in the Inbox without saying so. `--no-wait` opens the write and returns at once; `--dry-run` never waits.
+
 Commands that take a todo or project accept its id or its exact title. A title has to name one item: repeating templates are skipped, an open item wins over a finished one, and one finished since Things last logged wins over one in the Logbook. If more than one is left, or none, the command fails and lists the ids (or suggests a near-miss title) instead of guessing. `--project`, `--area` and `--tag` work the same way.
 
 ### List by project, area, or tag
@@ -383,7 +385,7 @@ Example — create a project with headings and todos in one shot:
 
 ## MCP server
 
-`things mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so Claude Code, Claude Desktop and other MCP clients can work with Things. It reads from the database and writes through the URL scheme, so writes need the auth token. Every write waits until Things has applied it, then answers with the todo as it now is. Nothing it offers deletes a todo.
+`things mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, so Claude Code, Claude Desktop and other MCP clients can work with Things. It reads from the database and writes through the URL scheme, so writes need the auth token. Every write waits until Things shows each field it sent, then answers with the todo as it now is, or names what Things didn't apply; an unknown tag, project or area fails before anything is written. Nothing it offers deletes a todo.
 
 | Tool | Does |
 |---|---|

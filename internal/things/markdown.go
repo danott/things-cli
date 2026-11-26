@@ -163,17 +163,17 @@ func ParseTodoMarkdown(src string) (title string, opts AddTodoOptions, items []P
 
 // AddFromMarkdown reads a document for a new todo and returns its title and
 // the URL that creates it. It requires a title.
-func AddFromMarkdown(src string) (title string, opts AddTodoOptions, b *URLBuilder, err error) {
-	title, opts, items, err := ParseTodoMarkdown(src)
+func AddFromMarkdown(src string) (title string, opts AddTodoOptions, items []ParsedChecklistItem, b *URLBuilder, err error) {
+	title, opts, items, err = ParseTodoMarkdown(src)
 	if err != nil {
-		return "", opts, nil, err
+		return "", opts, nil, nil, err
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {
-		return "", opts, nil, fmt.Errorf("the document needs a title: a line starting with \"# \"")
+		return "", opts, nil, nil, fmt.Errorf("the document needs a title: a line starting with \"# \"")
 	}
 	b, err = CreateTodo(title, opts, items)
-	return title, opts, b, err
+	return title, opts, items, b, err
 }
 
 // DocumentID is the id: in a document's frontmatter, or "".

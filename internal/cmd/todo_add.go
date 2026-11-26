@@ -15,6 +15,7 @@ func newTodoAddCmd() *cobra.Command {
 		flagCompleted, flagCanceled bool
 		flagCompletedAt             string
 		flagFile                    string
+		flagNoWait                  bool
 	)
 
 	cmd := &cobra.Command{
@@ -44,15 +45,11 @@ func newTodoAddCmd() *cobra.Command {
 						return err
 					}
 				}
-				_, _, b, err := things.AddFromMarkdown(src)
+				title, docOpts, items, b, err := things.AddFromMarkdown(src)
 				if err != nil {
 					return err
 				}
-				if flagDryRun {
-					fmt.Println(b.Redacted())
-					return nil
-				}
-				return b.Open()
+				return addTodo(b, title, docOpts, items, flagNoWait)
 			}
 
 			if len(args) == 0 {
@@ -76,12 +73,10 @@ func newTodoAddCmd() *cobra.Command {
 			}
 			// The add URL takes completed, canceled and a zoned
 			// completion-date too, with no auth token.
-			b := things.AddTodo(args[0], opts)
-			if flagDryRun {
-				fmt.Println(b.Redacted())
-				return nil
+			if opts.ShowQuickEntry {
+				flagNoWait = true // Quick Entry waits for a person
 			}
-			return b.Open()
+			return addTodo(things.AddTodo(args[0], opts), args[0], opts, nil, flagNoWait)
 		},
 	}
 
@@ -100,6 +95,7 @@ func newTodoAddCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&flagCompleted, "completed", false, "add it already completed, to log work done without a todo")
 	cmd.Flags().BoolVar(&flagCanceled, "canceled", false, "add it already canceled")
 	cmd.Flags().StringVar(&flagCompletedAt, "completed-at", "", "when it was finished: YYYY-MM-DD, YYYY-MM-DDTHH:MM, RFC3339 or yesterday (local; a day alone means 12:00)")
+	addNoWaitFlag(cmd, &flagNoWait)
 	cmd.Flags().StringVar(&flagFile, "file", "", "read the todo as a Markdown document from a file, or - for stdin")
 	cmd.MarkFlagsMutuallyExclusive("completed", "canceled")
 	cmd.MarkFlagsMutuallyExclusive("edit", "file")
@@ -109,4 +105,27 @@ func newTodoAddCmd() *cobra.Command {
 	exclusiveWith(cmd, "file", fields...)
 
 	return cmd
+}
+
+// addTodo checks the tags and list exist, opens the create, and unless
+// noWait, waits for the new todo and prints it.
+func addTodo(b *things.URLBuilder, title string, opts things.AddTodoOptions, items []things.ParsedChecklistItem, noWait bool) error {
+	if flagDryRun {
+		fmt.Println(b.Redacted())
+		return nil
+	}
+	db, err := getDB()
+	if err != nil {
+		if noWait {
+			return b.Open()
+		}
+		return fmt.Errorf("%w\nPass --no-wait to write without confirming it", err)
+	}
+	if err := things.CheckNames(db, splitComma(opts.Tags), opts.List); err != nil {
+		return err
+	}
+	if noWait {
+		return b.Open()
+	}
+	return waitCreate(db, title, opens(b), things.AddChecks(opts, items, time.Now()))
 }

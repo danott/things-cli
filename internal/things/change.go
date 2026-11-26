@@ -160,38 +160,6 @@ func (c TodoChange) URLs(authToken string) ([]*URLBuilder, error) {
 	return urls, nil
 }
 
-// Applied reports whether t shows every field the change sent.
-func (c TodoChange) Applied(t *Todo) bool {
-	if c.Title != nil && t.Name != strings.TrimSpace(*c.Title) {
-		return false
-	}
-	if c.Notes != nil && strings.TrimSpace(t.Notes) != strings.TrimSpace(*c.Notes) {
-		return false
-	}
-	if c.Tags != nil && !sameSet(c.Tags, splitList(t.TagNames)) {
-		return false
-	}
-	if c.Status != nil && t.Status != *c.Status {
-		return false
-	}
-	if c.ChecklistChanged && !sameChecklist(c.Checklist, t.ChecklistItems) {
-		return false
-	}
-	if c.ClearDeadline && t.DueDate != nil {
-		return false
-	}
-	if c.Deadline != "" && (t.DueDate == nil || t.DueDate.Format("2006-01-02") != c.Deadline) {
-		return false
-	}
-	if c.When == "anytime" && t.ActivationDate != nil {
-		return false
-	}
-	if isDate(c.When) && (t.ActivationDate == nil || t.ActivationDate.Format("2006-01-02") != c.When) {
-		return false
-	}
-	return true
-}
-
 func isDate(s string) bool {
 	return len(s) == 10 && s[4] == '-' && s[7] == '-'
 }

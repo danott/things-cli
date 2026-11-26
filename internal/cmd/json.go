@@ -27,7 +27,11 @@ Accepts JSON from --file, --data, or stdin. The JSON should be an array of
 operation objects as documented at:
 https://culturedcode.com/things/support/articles/2803573/
 
-Auth token is only required if the JSON contains update operations.`,
+Auth token is only required if the JSON contains update operations.
+
+Exit 0 only means the URL was opened: this command can't know what a payload
+should change, so it doesn't wait for Things. A completion-date without a
+time zone makes Things drop the whole payload, every item in it, silently.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var data string
 

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -11,6 +12,7 @@ func newTodoDuplicateCmd() *cobra.Command {
 	var (
 		opts      things.UpdateTodoOptions
 		authToken string
+		noWait    bool
 	)
 
 	cmd := &cobra.Command{
@@ -23,21 +25,38 @@ func newTodoDuplicateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, err := resolveTodo(args[0])
+			db, err := getDB()
+			if err != nil {
+				return err
+			}
+			original, err := db.GetTodo(args[0])
 			if err != nil {
 				return err
 			}
 			opts.Duplicate = true
-			b := things.UpdateTodo(id, token, opts)
+			b := things.UpdateTodo(original.ID, token, opts)
 			if flagDryRun {
 				fmt.Println(b.Redacted())
 				return nil
 			}
-			return b.Open()
+			if err := things.CheckNames(db, splitComma(opts.Tags), opts.List); err != nil {
+				return err
+			}
+			if noWait {
+				return b.Open()
+			}
+			// The copy shows up as a new todo with the copy's title.
+			title := original.Name
+			if opts.Title != "" {
+				title = opts.Title
+			}
+			checks := things.UpdateChecks(opts, time.Now())
+			return waitCreate(db, title, opens(b), checks)
 		},
 	}
 
 	cmd.Flags().StringVar(&authToken, "auth-token", "", "Things auth token (overrides env/keychain)")
+	addNoWaitFlag(cmd, &noWait)
 	cmd.Flags().StringVar(&opts.Title, "title", "", "title for the copy")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "notes for the copy")
 	cmd.Flags().StringVar(&opts.When, "when", "", "when for the copy")
