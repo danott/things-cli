@@ -16,28 +16,36 @@ const (
 )
 
 type Todo struct {
-	ID               string          `json:"id"`
-	Name             string          `json:"name"`
-	Status           Status          `json:"status"`
-	Notes            string          `json:"notes,omitempty"`
-	TagNames         string          `json:"tagNames,omitempty"`
-	DueDate          *time.Time      `json:"dueDate,omitempty"`
-	ActivationDate   *time.Time      `json:"activationDate,omitempty"`
-	CreationDate     *time.Time      `json:"creationDate,omitempty"`
-	ModificationDate *time.Time      `json:"modificationDate,omitempty"`
-	CompletionDate   *time.Time      `json:"completionDate,omitempty"`
-	CancellationDate *time.Time      `json:"cancellationDate,omitempty"`
-	ProjectID        string          `json:"projectID,omitempty"`
-	ProjectName      string          `json:"projectName,omitempty"`
-	AreaID           string          `json:"areaID,omitempty"`
-	AreaName         string          `json:"areaName,omitempty"`
-	Start            string          `json:"start,omitempty"`       // inbox, anytime or someday (TMTask.start)
-	Reminder         string          `json:"reminder,omitempty"`    // HH:MM
-	Repeats          string          `json:"repeats,omitempty"`     // template or instance
-	StartBucket      int             `json:"startBucket,omitempty"` // 0=morning, 1=evening; completed todos and other views keep it too
-	HeadingID        string          `json:"headingID,omitempty"`
-	HeadingName      string          `json:"headingName,omitempty"`
-	ChecklistItems   []ChecklistItem `json:"checklistItems,omitempty"`
+	ID               string     `json:"id"`
+	Name             string     `json:"name"`
+	Status           Status     `json:"status"`
+	Notes            string     `json:"notes,omitempty"`
+	TagNames         string     `json:"tagNames,omitempty"`
+	DueDate          *time.Time `json:"dueDate,omitempty"`
+	ActivationDate   *time.Time `json:"activationDate,omitempty"`
+	CreationDate     *time.Time `json:"creationDate,omitempty"`
+	ModificationDate *time.Time `json:"modificationDate,omitempty"`
+	CompletionDate   *time.Time `json:"completionDate,omitempty"`
+	CancellationDate *time.Time `json:"cancellationDate,omitempty"`
+	ProjectID        string     `json:"projectID,omitempty"`
+	ProjectName      string     `json:"projectName,omitempty"`
+	AreaID           string     `json:"areaID,omitempty"`
+	AreaName         string     `json:"areaName,omitempty"`
+	Start            string     `json:"start,omitempty"`    // inbox, anytime or someday (TMTask.start)
+	Reminder         string     `json:"reminder,omitempty"` // HH:MM
+	Repeats          string     `json:"repeats,omitempty"`  // template or instance
+	// Repeating marks a repeat template, dated by its next instance;
+	// RepeatingTemplateID is set on an instance.
+	Repeating           bool   `json:"repeating,omitempty"`
+	RepeatingTemplateID string `json:"repeatingTemplateID,omitempty"`
+	Paused              bool   `json:"paused,omitempty"`
+	// DeadlineOffsetDays is a template's deadline, relative to each
+	// instance's date (units unverified).
+	DeadlineOffsetDays *int            `json:"deadlineOffsetDays,omitempty"`
+	StartBucket        int             `json:"startBucket,omitempty"` // 0=morning, 1=evening; completed todos and other views keep it too
+	HeadingID          string          `json:"headingID,omitempty"`
+	HeadingName        string          `json:"headingName,omitempty"`
+	ChecklistItems     []ChecklistItem `json:"checklistItems,omitempty"`
 	// IsProject marks a finished project among the logbook's todos.
 	IsProject bool `json:"isProject,omitempty"`
 }

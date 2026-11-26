@@ -12,7 +12,7 @@ import (
 
 const defaultLogbookLimit = 50
 
-var views = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash"}
+var views = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash", "tomorrow", "deadlines", "repeating"}
 
 func newViewCmd(name string) *cobra.Command {
 	var flagGUI bool
@@ -67,6 +67,7 @@ func newViewCmd(name string) *cobra.Command {
 			listOpts := output.ListOptions{
 				Verbose:       flagVerbose,
 				EveningHeader: name == "today" && !flagMorning && !flagEvening,
+				ByDay:         name == "upcoming",
 			}
 
 			switch {
@@ -165,7 +166,7 @@ func newViewCmd(name string) *cobra.Command {
 	cmd.Flags().BoolVar(&flagGUI, "gui", false, "navigate to the view in Things.app")
 
 	switch name {
-	case "inbox", "today", "upcoming", "anytime", "someday":
+	case "inbox", "today", "upcoming", "anytime", "someday", "tomorrow", "deadlines", "repeating":
 		cmd.Flags().StringVar(&flagTag, "tag", "", "only todos with this tag (title or id)")
 		cmd.Flags().BoolVar(&flagIncludeCompleted, "include-completed", false, "also todos completed or canceled since Things last logged")
 	}

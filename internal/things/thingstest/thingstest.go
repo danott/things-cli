@@ -93,6 +93,8 @@ type Task struct {
 	RepeatingTemplate       string // an instance of this template
 	ReminderTime            int64
 	TodayIndexReferenceDate int64
+	NextInstanceStartDate   int64 // a template's next date
+	Paused                  bool  // a paused template
 }
 
 // Task inserts a row.
@@ -122,18 +124,23 @@ func (d *DB) Task(t Task) {
 	if t.Repeating {
 		rule = []byte("rule")
 	}
+	paused := 0
+	if t.Paused {
+		paused = 1
+	}
 	trashed := 0
 	if t.Trashed {
 		trashed = 1
 	}
 	d.exec(`INSERT INTO TMTask (uuid, title, notes, type, status, start, startDate, deadline, startBucket,
 		"index", todayIndex, project, area, heading, trashed, stopDate, creationDate, userModificationDate,
-		rt1_recurrenceRule, rt1_repeatingTemplate, reminderTime, todayIndexReferenceDate, leavesTombstone)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		rt1_recurrenceRule, rt1_repeatingTemplate, reminderTime, todayIndexReferenceDate,
+		rt1_nextInstanceStartDate, rt1_instanceCreationPaused, leavesTombstone)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 		t.UUID, t.Title, t.Notes, t.Type, t.Status, t.Start, nullInt(t.StartDate), nullInt(t.Deadline), t.StartBucket,
 		t.Index, t.TodayIndex, nullStr(t.Project), nullStr(t.Area), nullStr(t.Heading), trashed, stop,
 		float64(created.Unix()), float64(created.Unix()), rule, nullStr(t.RepeatingTemplate), nullInt(t.ReminderTime),
-		nullInt(t.TodayIndexReferenceDate))
+		nullInt(t.TodayIndexReferenceDate), nullInt(t.NextInstanceStartDate), paused)
 }
 
 // Area inserts an area.

@@ -3,6 +3,7 @@ package output
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 )
@@ -53,5 +54,20 @@ func TestEmptyListsPrintEmptyArrays(t *testing.T) {
 	_ = PrintTagsJSON(&b, nil)
 	if got := b.String(); got != "[]\n[]\n[]\n[]\n" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestUpcomingByDay(t *testing.T) {
+	now := time.Date(2026, 11, 25, 10, 0, 0, 0, time.Local)
+	d := func(days int) *time.Time { v := now.AddDate(0, 0, days); return &v }
+	todos := []things.Todo{
+		{Name: "A", ActivationDate: d(1)}, {Name: "B", ActivationDate: d(1)}, {Name: "C", ActivationDate: d(3)},
+		{Name: "D", ActivationDate: d(20)}, {Name: "E", ActivationDate: d(60)}, {Name: "F"},
+	}
+	var b strings.Builder
+	PrintTodosMarkdown(&b, todos, ListOptions{ByDay: true, Now: now})
+	want := "## Tomorrow\n\n- [ ] A\n- [ ] B\n\n## Sat 2026-11-28\n\n- [ ] C\n\n## December\n\n- [ ] D\n\n## 2027\n\n- [ ] E\n\n## Later\n\n- [ ] F\n"
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
 }

@@ -3,6 +3,7 @@ package things
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -21,7 +22,7 @@ type TodoQuery struct {
 
 // ListViews are the views a TodoQuery takes.
 var ListViews = []string{"inbox", "today", "upcoming", "anytime", "someday", "trash",
-	"tomorrow", "today-morning", "today-evening"}
+	"tomorrow", "deadlines", "repeating", "today-morning", "today-evening"}
 
 // Validate checks the query names one scope.
 func (q TodoQuery) Validate() error {
@@ -111,7 +112,19 @@ func (q TodoQuery) scope(now time.Time) (scope, error) {
 			AND (t.rt1_instanceCreationStartDate IS NULL OR t.rt1_instanceCreationStartDate <= ?)`,
 			args: []any{today, today}, order: byIndex}, nil
 	case "tomorrow":
-		return scope{pred: "t.startDate = ?", args: []any{encodeThingsDate(now.AddDate(0, 0, 1))}, order: byIndex}, nil
+		// Todos dated tomorrow and templates whose next date is tomorrow,
+		// as Things' Tomorrow list shows them.
+		tomorrow := encodeThingsDate(now.AddDate(0, 0, 1))
+		return scope{pred: `(t.startDate = ? OR (t.rt1_recurrenceRule IS NOT NULL AND t.rt1_nextInstanceStartDate = ?))`,
+			args: []any{tomorrow, tomorrow}, order: `t.todayIndex ASC, t."index"`}, nil
+	case "deadlines":
+		// Real deadlines: a template's 4001-01-01 placeholder isn't one.
+		return scope{pred: "t.deadline IS NOT NULL AND t.deadline < ? AND t.rt1_recurrenceRule IS NULL",
+			args:  []any{encodeThingsDate(time.Date(4000, 1, 1, 0, 0, 0, 0, time.Local))},
+			order: `t.deadline, t.todayIndex, t."index"`}, nil
+	case "repeating":
+		return scope{pred: "t.rt1_recurrenceRule IS NOT NULL",
+			order: `t.rt1_nextInstanceStartDate IS NULL, t.rt1_nextInstanceStartDate, t."index"`}, nil
 	}
 	return scope{}, fmt.Errorf("unknown view %q", q.View)
 }
@@ -163,8 +176,24 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("query todos: %w", err)
 	}
-	defer rows.Close()
-	return d.scanTodos(rows)
+	todos, err := d.scanTodos(rows)
+	rows.Close()
+	if err != nil || q.View != "deadlines" || q.TagID != "" {
+		return todos, err
+	}
+	// Deadlines lists projects with a deadline too, merged by date.
+	projects, err := d.ListProjects()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		if p.DueDate != nil && p.DueDate.Year() < 4000 {
+			todos = append(todos, Todo{ID: p.ID, Name: p.Name, Status: p.Status, DueDate: p.DueDate,
+				AreaID: p.AreaID, AreaName: p.AreaName, TagNames: p.TagNames, IsProject: true})
+		}
+	}
+	sort.SliceStable(todos, func(i, j int) bool { return todos[i].DueDate.Before(*todos[j].DueDate) })
+	return todos, nil
 }
 
 // ListTodos returns the open todos in a view.

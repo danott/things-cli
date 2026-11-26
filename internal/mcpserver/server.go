@@ -345,12 +345,12 @@ func (s *server) listAreas(_ context.Context, _ *mcp.CallToolRequest, _ noInput)
 	return nil, areasOut{Areas: areas}, nil
 }
 
-var views = []string{"inbox", "today", "upcoming", "anytime", "someday"}
+var views = []string{"inbox", "today", "upcoming", "anytime", "someday", "tomorrow", "deadlines", "repeating"}
 
 type listTodosIn struct {
 	Project          string `json:"project,omitempty" jsonschema:"a project's exact name or id"`
 	Area             string `json:"area,omitempty" jsonschema:"an area's exact name or id"`
-	View             string `json:"view,omitempty" jsonschema:"one of inbox, today, upcoming, anytime, someday"`
+	View             string `json:"view,omitempty" jsonschema:"one of inbox, today, upcoming, anytime, someday, tomorrow, deadlines, repeating"`
 	Tag              string `json:"tag,omitempty" jsonschema:"only todos with this tag, e.g. Ready"`
 	IncludeCompleted bool   `json:"include_completed,omitempty" jsonschema:"also todos completed or canceled but not yet in the Logbook"`
 }

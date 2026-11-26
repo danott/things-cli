@@ -2,6 +2,7 @@ package things
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -87,6 +88,9 @@ func DiffTodo(current *Todo, src string) (TodoChange, string, error) {
 	}
 	c.List, c.ListID, c.Heading, c.HeadingID = opts.List, opts.ListID, opts.Heading, opts.HeadingID
 
+	if current.Repeats == "template" && (c.When != "" || c.Deadline != "" || c.ClearDeadline) {
+		return c, title, fmt.Errorf("Things won't change when or the deadline of a repeating todo; edit the repeat in Things")
+	}
 	if !sameChecklist(checklist, current.ChecklistItems) {
 		c.Checklist, c.ChecklistChanged = checklist, true
 	}

@@ -95,12 +95,12 @@ func NewRootCmd(version string) *cobra.Command {
 // would ignore is an unknown-flag error instead.
 var (
 	// outputCmds print todos, projects, areas or tags: --json and --md.
-	outputCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
+	outputCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash", "tomorrow", "deadlines", "repeating",
 		"todo list", "todo show", "project list", "project show", "area list", "area show", "tag list",
 		// write commands that print the todo once Things shows it
 		"todo add", "todo update", "todo duplicate", "todo complete", "todo cancel", "todo incomplete", "todo move"}
 	// dryRunCmds write, or open Things with --gui: --dry-run.
-	dryRunCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
+	dryRunCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash", "tomorrow", "deadlines", "repeating",
 		"todo show", "project show", "area show",
 		"todo add", "todo update", "todo note", "todo move", "todo complete", "todo cancel", "todo incomplete",
 		"todo delete", "todo duplicate", "project add", "project update", "project complete", "project cancel",

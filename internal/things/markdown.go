@@ -534,7 +534,11 @@ func parseStatus(val string) (*Status, error) {
 // nothing; a blank when on a dated todo moves it to Anytime.
 func WhenString(t *Todo) string {
 	if t.Repeats == "template" {
-		return ""
+		// A template shows its next date, as Upcoming does.
+		if t.ActivationDate == nil {
+			return ""
+		}
+		return t.ActivationDate.Format("2006-01-02")
 	}
 	var when string
 	switch {

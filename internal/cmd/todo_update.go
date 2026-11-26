@@ -103,6 +103,9 @@ or else the document's id:. Either way only what changed is sent.`,
 			if err != nil {
 				return err
 			}
+			if todo.Repeats == "template" && (opts.When != "" || cmd.Flags().Changed("deadline")) {
+				return fmt.Errorf("Things won't change when or the deadline of a repeating todo; edit the repeat in Things")
+			}
 			if opts.AppendNotes != "" {
 				_, opts.AppendNotes = things.AppendedNotes(todo.Notes, opts.AppendNotes)
 			}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/danott/things-cli/internal/things"
 )
@@ -16,9 +17,48 @@ type ListOptions struct {
 	// EveningHeader prints This Evening above the first evening todo. Only
 	// the Today view sorts by bucket, so only it should set this.
 	EveningHeader bool
+	// ByDay puts a header over each day, as Upcoming shows it: Tomorrow,
+	// the next days by weekday, then months and years; undated last.
+	ByDay bool
+	// Now is the day ByDay counts from; zero means today.
+	Now time.Time
+}
+
+// dayHeader is the Upcoming header for a date: Tomorrow, "Mon 2026-11-30"
+// within the week, the month's name this year, or the year.
+func dayHeader(d *time.Time, now time.Time) string {
+	if d == nil {
+		return "Later"
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, now.Location())
+	days := int(day.Sub(today).Hours()/24 + 0.5)
+	switch {
+	case days <= 0:
+		return "Today"
+	case days == 1:
+		return "Tomorrow"
+	case days < 7:
+		return day.Format("Mon 2006-01-02")
+	case day.Year() == today.Year():
+		return day.Format("January")
+	}
+	return day.Format("2006")
 }
 
 func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
+	if opts.ByDay {
+		printByDay(w, todos, opts, func(header string, group []things.Todo, first bool) {
+			if !first {
+				fmt.Fprintln(w)
+			}
+			fmt.Fprintf(w, "%s\n\n", header)
+			inner := opts
+			inner.ByDay = false
+			PrintTodosText(w, group, inner)
+		})
+		return
+	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	prevBucket := -1
 	prevHeading := ""
@@ -63,6 +103,18 @@ func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
 }
 
 func PrintTodosMarkdown(w io.Writer, todos []things.Todo, opts ListOptions) {
+	if opts.ByDay {
+		printByDay(w, todos, opts, func(header string, group []things.Todo, first bool) {
+			if !first {
+				fmt.Fprintln(w)
+			}
+			fmt.Fprintf(w, "## %s\n\n", header)
+			inner := opts
+			inner.ByDay = false
+			PrintTodosMarkdown(w, group, inner)
+		})
+		return
+	}
 	prevBucket := -1
 	prevHeading := ""
 	hasHeadings := false
@@ -244,10 +296,37 @@ func ViewNameToShowID(view string) (string, error) {
 		"logbook":   "logbook",
 		"deadlines": "deadlines",
 		"tomorrow":  "tomorrow",
+		"repeating": "repeating",
 	}
 	id, ok := mapping[strings.ToLower(view)]
 	if !ok {
-		return "", fmt.Errorf("unknown view: %s (valid: inbox, today, upcoming, anytime, someday, logbook, deadlines, tomorrow)", view)
+		return "", fmt.Errorf("unknown view: %s (valid: inbox, today, upcoming, anytime, someday, logbook, deadlines, tomorrow, repeating)", view)
 	}
 	return id, nil
+}
+
+// printByDay splits todos, in their order, into runs under one header.
+func printByDay(w io.Writer, todos []things.Todo, opts ListOptions, section func(header string, group []things.Todo, first bool)) {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	var header string
+	var group []things.Todo
+	first := true
+	flush := func() {
+		if len(group) > 0 {
+			section(header, group, first)
+			first = false
+		}
+	}
+	for _, t := range todos {
+		h := dayHeader(t.ActivationDate, now)
+		if h != header {
+			flush()
+			header, group = h, nil
+		}
+		group = append(group, t)
+	}
+	flush()
 }

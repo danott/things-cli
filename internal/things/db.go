@@ -167,7 +167,9 @@ SELECT t.uuid, t.title, t.status, t.notes,
        h.title, h.uuid,
        t.start, t.reminderTime,
        CASE WHEN t.rt1_recurrenceRule IS NOT NULL THEN 'template'
-            WHEN t.rt1_repeatingTemplate IS NOT NULL THEN 'instance' ELSE '' END
+            WHEN t.rt1_repeatingTemplate IS NOT NULL THEN 'instance' ELSE '' END,
+       COALESCE(t.rt1_repeatingTemplate, ''), t.rt1_nextInstanceStartDate,
+       COALESCE(t.rt1_instanceCreationPaused, 0), t.t2_deadlineOffset
 FROM TMTask t
 LEFT JOIN TMTask p ON t.project = p.uuid
 LEFT JOIN TMArea a ON t.area = a.uuid
@@ -209,11 +211,16 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 			start        *int64
 			reminderTime *int64
 			repeats      string
+			templateID   string
+			nextDate     *int64
+			paused       int
+			dlOffset     *int64
 		)
 		err := rows.Scan(&t.ID, &t.Name, &status, &t.Notes,
 			&startDate, &deadline, &creationDate, &modDate, &stopDate,
 			&todayIndex, &startBucket, &projectName, &projectID, &areaName, &areaID, &tags,
-			&headingName, &headingID, &start, &reminderTime, &repeats)
+			&headingName, &headingID, &start, &reminderTime, &repeats,
+			&templateID, &nextDate, &paused, &dlOffset)
 		if err != nil {
 			return nil, fmt.Errorf("scan todo: %w", err)
 		}
@@ -261,10 +268,8 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 			t.Reminder = decodeReminder(*reminderTime)
 		}
 		t.Repeats = repeats
-		// Things stores "deadline on each repeat" as 4001-01-01.
-		if t.DueDate != nil && t.DueDate.Year() >= 4000 {
-			t.DueDate = nil
-		}
+		t.RepeatingTemplateID = templateID
+		applyRepeat(&t, nextDate, paused != 0, dlOffset)
 		todos = append(todos, t)
 	}
 	return todos, rows.Err()
@@ -776,4 +781,24 @@ func (d *DB) AreaUsage(areaID string) (Usage, error) {
 // ProjectsTitled returns the ids of live projects with exactly this title.
 func (d *DB) ProjectsTitled(title string) ([]string, error) {
 	return d.names(`SELECT uuid FROM TMTask WHERE type = 1 AND trashed = 0 AND title = ?`, title)
+}
+
+// applyRepeat dates a repeating template by its next instance, as Upcoming
+// shows it, and replaces its deadline (Things stores "a deadline on each
+// repeat" as 4001-01-01) with the offset each instance gets.
+func applyRepeat(t *Todo, nextDate *int64, paused bool, deadlineOffset *int64) {
+	if t.DueDate != nil && t.DueDate.Year() >= 4000 {
+		t.DueDate = nil
+	}
+	if t.Repeats != "template" {
+		return
+	}
+	t.Repeating = true
+	t.Paused = paused
+	t.ActivationDate = optionalThingsDate(nextDate)
+	t.DueDate = nil
+	if deadlineOffset != nil {
+		n := int(*deadlineOffset)
+		t.DeadlineOffsetDays = &n
+	}
 }

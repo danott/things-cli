@@ -2,6 +2,7 @@ package things
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,50 @@ func TestGetTodo(t *testing.T) {
 	}
 	if _, err := db.GetTodo("binned"); err == nil {
 		t.Error("a trashed todo shouldn't be found")
+	}
+}
+
+func TestRepeatingViews(t *testing.T) {
+	f := thingstest.New(t)
+	f.Task(thingstest.Task{UUID: "tmpl", Title: "Weekly review", Start: 2, Repeating: true, NextInstanceStartDate: thingstest.Days(1),
+		Deadline: thingstest.Date(time.Date(4001, 1, 1, 0, 0, 0, 0, time.Local)), TodayIndexReferenceDate: thingstest.Days(1)})
+	f.Task(thingstest.Task{UUID: "paused", Title: "Paused", Start: 2, Repeating: true, Paused: true})
+	f.Task(thingstest.Task{UUID: "inst", Title: "Weekly review", Start: 1, StartDate: thingstest.Days(0), RepeatingTemplate: "tmpl"})
+	f.Task(thingstest.Task{UUID: "tm", Title: "Dentist", Start: 1, StartDate: thingstest.Days(1)})
+	f.Task(thingstest.Task{UUID: "due", Title: "Taxes", Start: 1, Deadline: thingstest.Days(5)})
+	f.Task(thingstest.Task{UUID: "proj", Title: "Move", Type: thingstest.Project, Start: 1, Deadline: thingstest.Days(2)})
+	db := openFixture(t, f)
+
+	tomorrow, _ := db.ListTodos("tomorrow")
+	if got := idsOf(tomorrow); !slices.Contains(got, "tmpl") || !slices.Contains(got, "tm") || len(got) != 2 {
+		t.Errorf("tomorrow = %v", got)
+	}
+	for _, td := range tomorrow {
+		if td.ID == "tmpl" && (!td.Repeating || td.DueDate != nil || td.ActivationDate == nil) {
+			t.Errorf("template = %+v", td)
+		}
+	}
+	deadlines, _ := db.ListTodos("deadlines")
+	if got := idsOf(deadlines); !slices.Equal(got, []string{"proj", "due"}) {
+		t.Errorf("deadlines = %v", got)
+	}
+	repeating, _ := db.ListTodos("repeating")
+	if got := idsOf(repeating); !slices.Equal(got, []string{"tmpl", "paused"}) || !repeating[1].Paused {
+		t.Errorf("repeating = %v %+v", got, repeating)
+	}
+	inst, _ := db.GetTodo("inst")
+	if inst.RepeatingTemplateID != "tmpl" || inst.Repeats != "instance" {
+		t.Errorf("instance = %+v", inst)
+	}
+	tmpl, _ := db.GetTodo("tmpl")
+	doc := TodoToMarkdown(tmpl)
+	if !strings.Contains(doc, "when: "+tmpl.ActivationDate.Format("2006-01-02")+"\n") || !strings.Contains(doc, "deadline: \n") {
+		t.Errorf("template document:\n%s", doc)
+	}
+	if _, _, err := DiffTodo(tmpl, strings.Replace(doc, "deadline: \n", "deadline: 2027-01-01\n", 1)); err == nil {
+		t.Error("changing a template's deadline should fail")
+	}
+	if c, _, err := DiffTodo(tmpl, doc); err != nil || !c.Empty() {
+		t.Errorf("unedited template = %+v, %v", c, err)
 	}
 }

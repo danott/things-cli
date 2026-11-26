@@ -237,8 +237,7 @@ func TestViewsSkipTodosInTrashedContainers(t *testing.T) {
 	}
 }
 
-func TestTomorrowStructure(t *testing.T) {
-	// JXA has no "Tomorrow" named list; verify DB results structurally.
+func TestTomorrowMatchesGUI(t *testing.T) {
 	db, err := OpenDB()
 	if err != nil {
 		t.Fatalf("open db: %v", err)
@@ -249,25 +248,21 @@ func TestTomorrowStructure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db tomorrow: %v", err)
 	}
-	if len(todos) == 0 {
-		t.Skip("no tomorrow todos")
+	raw, err := RunJXA(`JSON.stringify(Application("Things3").lists.byName("Tomorrow").toDos.id())`)
+	if err != nil {
+		t.Fatalf("jxa tomorrow: %v", err)
 	}
-
-	tomorrowDate := encodeThingsDate(time.Now().AddDate(0, 0, 1))
-	for _, todo := range todos {
-		if todo.Status != StatusOpen {
-			t.Errorf("tomorrow todo %q has status %s, want open", todo.Name, todo.Status)
-		}
-		if todo.ActivationDate == nil {
-			t.Errorf("tomorrow todo %q has no activation date", todo.Name)
-			continue
-		}
-		if got := encodeThingsDate(*todo.ActivationDate); got != tomorrowDate {
-			t.Errorf("tomorrow todo %q has date %s, want tomorrow",
-				todo.Name, todo.ActivationDate.Format("2006-01-02"))
-		}
+	var jxaIDs []string
+	if err := json.Unmarshal(raw, &jxaIDs); err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("tomorrow: %d todos", len(todos))
+	var dbIDs []string
+	for _, td := range todos {
+		dbIDs = append(dbIDs, td.ID)
+	}
+	if strings.Join(dbIDs, ",") != strings.Join(jxaIDs, ",") {
+		t.Errorf("tomorrow differs:\n db  %v\n jxa %v", dbIDs, jxaIDs)
+	}
 }
 
 func TestTodayMorningSubsetOfToday(t *testing.T) {
