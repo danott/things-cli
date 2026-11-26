@@ -214,7 +214,16 @@ func TestViewsSkipTodosInTrashedContainers(t *testing.T) {
 		t.Skip("no todos inside a trashed project or heading")
 	}
 
-	for _, view := range []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash"} {
+	logbook, err := db.ListLogbook(LogbookOptions{Limit: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, td := range logbook {
+		if hidden[td.ID] {
+			t.Errorf("logbook lists %s, inside a trashed project or heading", td.ID)
+		}
+	}
+	for _, view := range []string{"inbox", "today", "upcoming", "anytime", "someday", "trash"} {
 		todos, err := db.ListTodos(view)
 		if err != nil {
 			t.Fatalf("%s: %v", view, err)
@@ -446,9 +455,12 @@ func TestProjectTodosMatchGUI(t *testing.T) {
 	for i, td := range dbTodos {
 		dbIDs[i] = td.ID
 	}
-	jxaIDs := make([]string, len(jxaTodos))
-	for i, td := range jxaTodos {
-		jxaIDs[i] = td.ID
+	// JXA's project.toDos() includes finished todos; the list is open ones.
+	var jxaIDs []string
+	for _, td := range jxaTodos {
+		if td.Status == StatusOpen {
+			jxaIDs = append(jxaIDs, td.ID)
+		}
 	}
 
 	onlyJXA, onlyDB, _ := setDiff(jxaIDs, dbIDs)
