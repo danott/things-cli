@@ -106,7 +106,7 @@ func TestIncludeCompletedUsesTheLogCutoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"any2", "any1", "done1"}; !slices.Equal(idsOf(got), want) {
+	if want := []string{"any1", "done1", "any2"}; !slices.Equal(idsOf(got), want) {
 		t.Errorf("project with completed = %v, want %v", idsOf(got), want)
 	}
 }
@@ -117,7 +117,7 @@ func TestProjectAreaAndTagLists(t *testing.T) {
 		q    TodoQuery
 		want []string
 	}{
-		{TodoQuery{Project: "proj"}, []string{"any2", "any1"}},
+		{TodoQuery{Project: "proj"}, []string{"any1", "any2"}}, // root todos, then each heading
 		{TodoQuery{Area: "area"}, nil}, // only todos filed in the area itself
 		{TodoQuery{TagID: "work"}, []string{"any2", "any1"}},
 		{TodoQuery{Project: "proj", TagID: "ready"}, []string{"any1"}},
