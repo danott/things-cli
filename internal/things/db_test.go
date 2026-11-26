@@ -221,3 +221,31 @@ func TestRepeatingViews(t *testing.T) {
 		t.Errorf("unedited template = %+v, %v", c, err)
 	}
 }
+
+func TestAnytimeAndSomedayFollowTheSidebar(t *testing.T) {
+	f := thingstest.New(t)
+	f.Area("a1", "Home", 0)
+	f.Task(thingstest.Task{UUID: "p1", Title: "Kitchen", Type: thingstest.Project, Area: "a1", Start: 1, Index: 1})
+	f.Task(thingstest.Task{UUID: "p0", Title: "No area", Type: thingstest.Project, Start: 1, Index: 2})
+	f.Task(thingstest.Task{UUID: "sp", Title: "Dream", Type: thingstest.Project, Start: 2})
+	f.Task(thingstest.Task{UUID: "inArea", Title: "Area todo", Area: "a1", Start: 1, Index: 0})
+	f.Task(thingstest.Task{UUID: "inP1", Title: "Kitchen todo", Project: "p1", Start: 1, Index: 0})
+	f.Task(thingstest.Task{UUID: "inP0", Title: "Project todo", Project: "p0", Start: 1, Index: 0})
+	f.Task(thingstest.Task{UUID: "loose", Title: "Loose", Start: 1, Index: 9})
+	f.Task(thingstest.Task{UUID: "inSomeday", Title: "In a Someday project", Project: "sp", Start: 1})
+	db := openFixture(t, f)
+
+	anytime, _ := db.ListTodos("anytime")
+	if got, want := idsOf(anytime), []string{"loose", "inP0", "inArea", "inP1"}; !slices.Equal(got, want) {
+		t.Errorf("anytime = %v, want %v", got, want)
+	}
+	for _, td := range anytime {
+		if td.ID == "inP1" && td.AreaName != "Home" {
+			t.Errorf("a project todo should carry the project's area: %+v", td)
+		}
+	}
+	someday, _ := db.ListTodos("someday")
+	if got := idsOf(someday); !slices.Equal(got, []string{"sp"}) || !someday[0].IsProject {
+		t.Errorf("someday = %v", got)
+	}
+}

@@ -14,6 +14,9 @@ import (
 type TodoQuery struct {
 	View, Project, Area string // at most one
 	TagID               string // narrows them, or stands alone
+	// GroupToday orders Today by project and area within each bucket, as
+	// Things does with Settings > Group to-dos in Today by project/area.
+	GroupToday bool
 	// IncludeCompleted adds todos completed or canceled since Things last
 	// moved them to the Logbook (TMSettings.manualLogDate), after the open
 	// ones.
@@ -65,6 +68,21 @@ type scope struct {
 
 const byIndex = `t."index"`
 
+// parentOrder sorts by where a todo sits, in sidebar order: loose, then
+// projects without an area, then each area's loose todos and projects.
+const parentOrder = `COALESCE(p.uuid, hp.uuid, ga.uuid) IS NOT NULL,
+	ga.uuid IS NOT NULL, ga."index",
+	COALESCE(p.uuid, hp.uuid) IS NOT NULL, COALESCE(p."index", hp."index")`
+
+// bySidebar is Anytime's and Someday's order (it matches JXA's Anytime):
+// loose todos first, then each project without an area, then each area
+// with its loose todos and its projects, as the sidebar lists them; within
+// a project, its root, then each heading.
+const bySidebar = `COALESCE(p.uuid, hp.uuid, ga.uuid) IS NOT NULL,
+	ga.uuid IS NOT NULL, ga."index",
+	COALESCE(p.uuid, hp.uuid) IS NOT NULL, COALESCE(p."index", hp."index"),
+	h.uuid IS NOT NULL, h."index", t."index"`
+
 func (q TodoQuery) scope(now time.Time) (scope, error) {
 	today := encodeThingsDate(now)
 	switch {
@@ -75,7 +93,7 @@ func (q TodoQuery) scope(now time.Time) (scope, error) {
 	case q.Area != "":
 		// As Things orders an area's loose todos (matches JXA area.toDos()):
 		// Anytime before Someday, then by date, then Today's order.
-		return scope{pred: "a.uuid = ?", args: []any{q.Area},
+		return scope{pred: "t.area = ?", args: []any{q.Area},
 			order: `(t.start <> 1), COALESCE(t.startDate, t.rt1_nextInstanceStartDate),
 				CASE WHEN t.start <> 1 THEN t.todayIndex END, t."index"`}, nil
 	case q.View == "":
@@ -87,6 +105,9 @@ func (q TodoQuery) scope(now time.Time) (scope, error) {
 	case "inbox":
 		return scope{pred: "t.start = 0", order: byIndex}, nil
 	case "today":
+		if q.GroupToday {
+			return scope{pred: todayPred, args: []any{today}, order: "t.startBucket ASC, " + parentOrder + ", " + todayOrder}, nil
+		}
 		return scope{pred: todayPred, args: []any{today}, order: "t.startBucket ASC, " + todayOrder}, nil
 	case "today-morning":
 		return scope{pred: todayPred + " AND t.startBucket = 0", args: []any{today}, order: todayOrder}, nil
@@ -105,12 +126,14 @@ func (q TodoQuery) scope(now time.Time) (scope, error) {
 			doneArgs: []any{today},
 		}, nil
 	case "anytime":
-		return scope{pred: "t.start = 1", order: byIndex}, nil
+		// Not the todos of a Someday project, which Things keeps out.
+		return scope{pred: "t.start = 1 AND COALESCE(p.start, hp.start, 1) <> 2", order: bySidebar}, nil
 	case "someday":
-		return scope{pred: `t.start = 2 AND t.startDate IS NULL AND t.project IS NULL
+		return scope{pred: `t.start = 2 AND t.startDate IS NULL AND t.rt1_recurrenceRule IS NULL
+			AND COALESCE(p.start, hp.start, 1) <> 2
 			AND (t.todayIndexReferenceDate IS NULL OR t.todayIndexReferenceDate <= ?)
 			AND (t.rt1_instanceCreationStartDate IS NULL OR t.rt1_instanceCreationStartDate <= ?)`,
-			args: []any{today, today}, order: byIndex}, nil
+			args: []any{today, today}, order: bySidebar}, nil
 	case "tomorrow":
 		// Todos dated tomorrow and templates whose next date is tomorrow,
 		// as Things' Tomorrow list shows them.
@@ -178,6 +201,9 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 	}
 	todos, err := d.scanTodos(rows)
 	rows.Close()
+	if err == nil && q.View == "someday" && q.TagID == "" {
+		return d.withSomedayProjects(todos)
+	}
 	if err != nil || q.View != "deadlines" || q.TagID != "" {
 		return todos, err
 	}
@@ -206,4 +232,25 @@ func prefix(group string) string {
 		return ""
 	}
 	return group + ", "
+}
+
+// withSomedayProjects adds open, undated Someday projects as project rows,
+// as Things' Someday list shows them (their todos stay out of Anytime).
+func (d *DB) withSomedayProjects(todos []Todo) ([]Todo, error) {
+	rows, err := d.db.Query(projectSelect + `
+		WHERE t.type = 1 AND t.trashed = 0 AND t.status = 0 AND t.start = 2 AND t.startDate IS NULL
+		GROUP BY t.uuid ORDER BY t."index"`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	projects, err := scanProjects(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		todos = append(todos, Todo{ID: p.ID, Name: p.Name, Status: p.Status, Notes: p.Notes, Start: "someday",
+			AreaID: p.AreaID, AreaName: p.AreaName, TagNames: p.TagNames, IsProject: true})
+	}
+	return todos, nil
 }

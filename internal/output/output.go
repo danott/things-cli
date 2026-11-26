@@ -22,6 +22,64 @@ type ListOptions struct {
 	ByDay bool
 	// Now is the day ByDay counts from; zero means today.
 	Now time.Time
+	// ByParent puts a header over each run of todos from one project or
+	// area ("Area", "Project" or "Area › Project"), as Anytime, Someday
+	// and a grouped Today show them. Loose todos get none.
+	ByParent bool
+	// subLevel is set inside a parent group, so headings drop a level.
+	subLevel bool
+}
+
+// parentLabel names the project or area a todo sits in, or "".
+func parentLabel(t things.Todo) string {
+	switch {
+	case t.AreaName != "" && t.ProjectName != "":
+		return t.AreaName + " › " + t.ProjectName
+	case t.ProjectName != "":
+		return t.ProjectName
+	}
+	return t.AreaName
+}
+
+// printByParent prints runs of todos under their parent's header.
+func printByParent(w io.Writer, todos []things.Todo, opts ListOptions, markdown bool) {
+	inner := opts
+	inner.ByParent, inner.EveningHeader, inner.subLevel = false, false, true
+	var label string
+	var run []things.Todo
+	first := true
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+		switch {
+		case label == "":
+		case markdown:
+			fmt.Fprintf(w, "\n### %s\n\n", label)
+		default:
+			if !first {
+				fmt.Fprintln(w)
+			}
+			fmt.Fprintln(w, label)
+			if run[0].HeadingID == "" {
+				fmt.Fprintln(w) // a heading section brings its own blank line
+			}
+		}
+		first = false
+		if markdown {
+			PrintTodosMarkdown(w, run, inner)
+		} else {
+			PrintTodosText(w, run, inner)
+		}
+	}
+	for i, t := range todos {
+		if l := parentLabel(t); i == 0 || l != label {
+			flush()
+			label, run = l, nil
+		}
+		run = append(run, t)
+	}
+	flush()
 }
 
 // dayHeader is the Upcoming header for a date: Tomorrow, "Mon 2026-11-30"
@@ -47,6 +105,14 @@ func dayHeader(d *time.Time, now time.Time) string {
 }
 
 func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
+	if opts.ByParent {
+		if opts.EveningHeader {
+			printTodayByParent(w, todos, opts, false)
+		} else {
+			printByParent(w, todos, opts, false)
+		}
+		return
+	}
 	if opts.ByDay {
 		printByDay(w, todos, opts, func(header string, group []things.Todo, first bool) {
 			if !first {
@@ -103,6 +169,14 @@ func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
 }
 
 func PrintTodosMarkdown(w io.Writer, todos []things.Todo, opts ListOptions) {
+	if opts.ByParent {
+		if opts.EveningHeader {
+			printTodayByParent(w, todos, opts, true)
+		} else {
+			printByParent(w, todos, opts, true)
+		}
+		return
+	}
 	if opts.ByDay {
 		printByDay(w, todos, opts, func(header string, group []things.Todo, first bool) {
 			if !first {
@@ -132,7 +206,11 @@ func PrintTodosMarkdown(w io.Writer, todos []things.Todo, opts ListOptions) {
 		prevBucket = t.StartBucket
 		if hasHeadings && t.HeadingID != prevHeading {
 			if t.HeadingName != "" {
-				fmt.Fprintf(w, "\n### %s\n\n", t.HeadingName)
+				level := "###"
+				if opts.subLevel {
+					level = "####"
+				}
+				fmt.Fprintf(w, "\n%s %s\n\n", level, t.HeadingName)
 			} else {
 				fmt.Fprintln(w)
 			}
@@ -329,4 +407,28 @@ func printByDay(w io.Writer, todos []things.Todo, opts ListOptions, section func
 		group = append(group, t)
 	}
 	flush()
+}
+
+// printTodayByParent prints a grouped Today: the morning's groups, then This
+// Evening and the evening's groups.
+func printTodayByParent(w io.Writer, todos []things.Todo, opts ListOptions, markdown bool) {
+	var morning, evening []things.Todo
+	for _, t := range todos {
+		if t.StartBucket == things.StartBucketEvening {
+			evening = append(evening, t)
+		} else {
+			morning = append(morning, t)
+		}
+	}
+	opts.EveningHeader = false
+	printByParent(w, morning, opts, markdown)
+	if len(evening) == 0 {
+		return
+	}
+	if markdown {
+		fmt.Fprintf(w, "\n## This Evening\n")
+	} else {
+		fmt.Fprintf(w, "\nThis Evening\n\n")
+	}
+	printByParent(w, evening, opts, markdown)
 }

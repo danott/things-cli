@@ -630,3 +630,32 @@ func TestTagListMatchesGUI(t *testing.T) {
 		}
 	}
 }
+
+// TestAnytimeOrderMatchesGUI compares Anytime's open todos with JXA's, in
+// order: loose first, then each project and area in sidebar order.
+func TestAnytimeOrderMatchesGUI(t *testing.T) {
+	db, err := OpenDB()
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+	todos, err := db.ListTodos("anytime")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := RunJXA(`JSON.stringify(Application("Things3").lists.byName("Anytime").toDos().filter(t => t.status() === "open").map(t => t.id()))`)
+	if err != nil {
+		t.Fatalf("jxa anytime: %v", err)
+	}
+	var jxaIDs []string
+	if err := json.Unmarshal(raw, &jxaIDs); err != nil {
+		t.Fatal(err)
+	}
+	var dbIDs []string
+	for _, td := range todos {
+		dbIDs = append(dbIDs, td.ID)
+	}
+	if strings.Join(dbIDs, ",") != strings.Join(jxaIDs, ",") {
+		t.Errorf("anytime order differs:\n db  %v\n jxa %v", dbIDs, jxaIDs)
+	}
+}

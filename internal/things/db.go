@@ -162,7 +162,7 @@ SELECT t.uuid, t.title, t.status, t.notes,
        t.startDate, t.deadline, t.creationDate, t.userModificationDate, t.stopDate,
        t.todayIndex, t.startBucket,
        COALESCE(p.title, hp.title), COALESCE(p.uuid, hp.uuid),
-       a.title, a.uuid,
+       COALESCE(a.title, ga.title), COALESCE(a.uuid, ga.uuid),
        GROUP_CONCAT(tag.title),
        h.title, h.uuid,
        t.start, t.reminderTime,
@@ -177,6 +177,7 @@ LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
 LEFT JOIN TMTag tag ON tt.tags = tag.uuid
 LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
 LEFT JOIN TMTask hp ON h.project = hp.uuid AND hp.type = 1
+LEFT JOIN TMArea ga ON ga.uuid = COALESCE(t.area, p.area, hp.area)
 `
 
 // todoInTrash is true when a todo is in the Trash. Things sets `trashed`
@@ -801,4 +802,14 @@ func applyRepeat(t *Todo, nextDate *int64, paused bool, deadlineOffset *int64) {
 		n := int(*deadlineOffset)
 		t.DeadlineOffsetDays = &n
 	}
+}
+
+// GroupTodayByParent reports Things' setting to group Today by project or
+// area (TMSettings.groupTodayByParent).
+func (d *DB) GroupTodayByParent() bool {
+	var v *int
+	if err := d.db.QueryRow(`SELECT groupTodayByParent FROM TMSettings LIMIT 1`).Scan(&v); err != nil || v == nil {
+		return false
+	}
+	return *v == 1
 }

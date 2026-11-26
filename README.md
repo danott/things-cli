@@ -195,6 +195,8 @@ things todo add "File taxes" --edit         # pre-populates the title
 
 `--when` accepts `today`, `tomorrow`, `evening`, `anytime`, `someday` or `YYYY-MM-DD`, with `@HH:MM` added for a reminder (`--when today@18:00`). Things won't change `when` on a repeating todo.
 
+`things anytime` and `things someday` follow the sidebar, as Things lists them: loose to-dos first, then each project and area, under an `Area › Project` header in text and `--md`. A Someday project's to-dos stay out of Anytime, and the project itself is a row in Someday (`"isProject": true`). When Things' Settings group Today by project or area, `things today` does too. Project to-dos carry their project's area in `--json`.
+
 `things upcoming` groups by day as Things does: Tomorrow, the next days by weekday, then months and years, with undated repeating todos last. A repeating todo's template carries its next date as `activationDate` and `"repeating": true`; Things' 4001-01-01 "deadline on each repeat" placeholder is left out (see `deadlineOffsetDays`). Things won't change `when` or the deadline of a repeating todo, so `todo update` and `write_todo` refuse to.
 
 In the todo document, `when:` reads in Things' words: `today` or `evening` for an open todo dated today or earlier, the date for a later one, `anytime` or `someday`, and `@HH:MM` for a reminder. Blank means the Inbox (or a repeating template, which also shows `repeats: template`). Writing a document back, an unchanged `when:` sends nothing, and a blank one moves a dated todo to Anytime.

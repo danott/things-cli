@@ -68,6 +68,7 @@ func newViewCmd(name string) *cobra.Command {
 				Verbose:       flagVerbose,
 				EveningHeader: name == "today" && !flagMorning && !flagEvening,
 				ByDay:         name == "upcoming",
+				ByParent:      name == "anytime" || name == "someday",
 			}
 
 			switch {
@@ -111,6 +112,10 @@ func newViewCmd(name string) *cobra.Command {
 				}
 			default:
 				q := things.TodoQuery{View: name, IncludeCompleted: flagIncludeCompleted}
+				if name == "today" && db.GroupTodayByParent() {
+					q.GroupToday = true
+					listOpts.ByParent = true
+				}
 				switch {
 				case name == "today" && flagMorning:
 					q.View = "today-morning"
