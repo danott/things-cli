@@ -154,33 +154,23 @@ func TestProjectListMatchesGUI(t *testing.T) {
 }
 
 func TestTrashMatchesGUI(t *testing.T) {
-	// DB caps trash at 50; verify the DB items are all present in JXA's Trash.
 	jxaIDs := jxaListIDs(t, "Trash")
-	jxaSet := make(map[string]bool, len(jxaIDs))
-	for _, id := range jxaIDs {
-		jxaSet[id] = true
-	}
-
 	db, err := OpenDB()
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	defer db.Close()
-
 	dbTodos, err := db.ListTodos("trash")
 	if err != nil {
 		t.Fatalf("db trash: %v", err)
 	}
-	if len(dbTodos) == 0 {
-		t.Skip("Trash is empty")
+	var dbIDs []string
+	for _, td := range dbTodos {
+		dbIDs = append(dbIDs, td.ID)
 	}
-
-	for _, todo := range dbTodos {
-		if !jxaSet[todo.ID] {
-			t.Errorf("DB trash item %q (%s) not found in JXA Trash", todo.Name, todo.ID)
-		}
+	if strings.Join(dbIDs, ",") != strings.Join(jxaIDs, ",") {
+		t.Errorf("trash differs:\n db  %v\n jxa %v", dbIDs, jxaIDs)
 	}
-	t.Logf("trash: %d DB items (limit 50) out of %d JXA items", len(dbTodos), len(jxaIDs))
 }
 
 // TestViewsSkipTodosInTrashedContainers checks that todos inside a trashed

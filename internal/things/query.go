@@ -169,10 +169,10 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 	}
 	switch q.View {
 	case "trash":
-		// Only todos deleted themselves, as Things' Trash lists them: todos
-		// in a trashed project stay inside it there.
-		query = todosSelect + "WHERE t.type = 0 AND t.trashed = 1" + tag +
-			" GROUP BY t.uuid ORDER BY t.userModificationDate DESC LIMIT 50"
+		// Todos and projects deleted themselves, newest first, as Things'
+		// Trash lists them: todos in a trashed project stay inside it there.
+		query = todosSelect + "WHERE t.type IN (0, 1) AND t.trashed = 1" + tag +
+			" GROUP BY t.uuid ORDER BY t.userModificationDate DESC"
 	default:
 		s, err := q.scope(time.Now())
 		if err != nil {

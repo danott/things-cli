@@ -165,3 +165,30 @@ func TestDryRunsPrintAndRunNothing(t *testing.T) {
 		t.Errorf("dry runs ran %s", c)
 	}
 }
+
+func TestTrash(t *testing.T) {
+	h := newHarness(t)
+	h.f.Task(thingstest.Task{UUID: "binned", Title: "Binned", Start: 1, Trashed: true})
+	h.f.Task(thingstest.Task{UUID: "bproj", Title: "Old project", Type: thingstest.Project, Start: 1, Trashed: true})
+	h.f.Task(thingstest.Task{UUID: "inside", Title: "Inside", Start: 1, Project: "bproj"})
+	out, err := h.run("trash", "--json")
+	if err != nil || !strings.Contains(out, `"binned"`) || !strings.Contains(out, `"bproj"`) || strings.Contains(out, `"inside"`) {
+		t.Errorf("trash = %v %s", err, out)
+	}
+	out, err = h.run("todo", "show", "binned")
+	if err != nil || !strings.Contains(out, "trashed: true") {
+		t.Errorf("todo show of a trashed id = %v %s", err, out)
+	}
+	if _, err := h.run("todo", "show", "Binned"); err == nil {
+		t.Error("a title shouldn't find a trashed todo")
+	}
+	if out, err := h.run("trash", "--empty"); err == nil || !strings.Contains(out, "2 items") {
+		t.Errorf("trash --empty without --yes = %v %q", err, out)
+	}
+	if c := h.calls(); c != "" {
+		t.Errorf("ran %s", c)
+	}
+	if _, err := h.run("trash", "--empty", "--yes"); err != nil || !strings.Contains(h.calls(), "empty trash") {
+		t.Errorf("trash --empty --yes: %v %s", err, h.calls())
+	}
+}

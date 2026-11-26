@@ -40,7 +40,12 @@ func newProjectShowCmd() *cobra.Command {
 			}
 			project, err := db.ProjectPage(id)
 			if err != nil {
-				return err
+				// An id from `things trash` opens too, marked trashed.
+				trashed, terr := db.TrashedProject(id)
+				if terr != nil {
+					return err
+				}
+				project = trashed
 			}
 
 			if flagJSON {

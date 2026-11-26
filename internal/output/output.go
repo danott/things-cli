@@ -159,10 +159,14 @@ func PrintTodosText(w io.Writer, todos []things.Todo, opts ListOptions) {
 		} else if t.Status == things.StatusCanceled {
 			check = "- "
 		}
+		name := t.Name
+		if t.IsProject {
+			name += " (project)"
+		}
 		if opts.Verbose {
-			fmt.Fprintf(tw, "%s%s\t%s\n", check, t.Name, t.ID)
+			fmt.Fprintf(tw, "%s%s\t%s\n", check, name, t.ID)
 		} else {
-			fmt.Fprintf(tw, "%s%s\n", check, t.Name)
+			fmt.Fprintf(tw, "%s%s\n", check, name)
 		}
 	}
 	tw.Flush()

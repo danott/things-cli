@@ -46,7 +46,10 @@ type Todo struct {
 	HeadingID          string          `json:"headingID,omitempty"`
 	HeadingName        string          `json:"headingName,omitempty"`
 	ChecklistItems     []ChecklistItem `json:"checklistItems,omitempty"`
-	// IsProject marks a finished project among the logbook's todos.
+	// Trashed marks an item in the Trash.
+	Trashed bool `json:"trashed,omitempty"`
+	// IsProject marks a project among a list's todos (logbook, Trash,
+	// Someday, Deadlines).
 	IsProject bool `json:"isProject,omitempty"`
 }
 
@@ -79,6 +82,7 @@ type Project struct {
 	CompletionDate   *time.Time `json:"completionDate,omitempty"`
 	CancellationDate *time.Time `json:"cancellationDate,omitempty"`
 	Progress         *Progress  `json:"progress,omitempty"`
+	Trashed          bool       `json:"trashed,omitempty"`
 
 	// The project page: filled by ProjectPage, not by lists.
 	LoggedCount int       `json:"loggedCount,omitempty"`

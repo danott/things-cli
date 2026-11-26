@@ -169,7 +169,8 @@ SELECT t.uuid, t.title, t.status, t.notes,
        CASE WHEN t.rt1_recurrenceRule IS NOT NULL THEN 'template'
             WHEN t.rt1_repeatingTemplate IS NOT NULL THEN 'instance' ELSE '' END,
        COALESCE(t.rt1_repeatingTemplate, ''), t.rt1_nextInstanceStartDate,
-       COALESCE(t.rt1_instanceCreationPaused, 0), t.t2_deadlineOffset
+       COALESCE(t.rt1_instanceCreationPaused, 0), t.t2_deadlineOffset,
+       t.type, t.trashed
 FROM TMTask t
 LEFT JOIN TMTask p ON t.project = p.uuid
 LEFT JOIN TMArea a ON t.area = a.uuid
@@ -216,12 +217,14 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 			nextDate     *int64
 			paused       int
 			dlOffset     *int64
+			taskType     int
+			trashed      int
 		)
 		err := rows.Scan(&t.ID, &t.Name, &status, &t.Notes,
 			&startDate, &deadline, &creationDate, &modDate, &stopDate,
 			&todayIndex, &startBucket, &projectName, &projectID, &areaName, &areaID, &tags,
 			&headingName, &headingID, &start, &reminderTime, &repeats,
-			&templateID, &nextDate, &paused, &dlOffset)
+			&templateID, &nextDate, &paused, &dlOffset, &taskType, &trashed)
 		if err != nil {
 			return nil, fmt.Errorf("scan todo: %w", err)
 		}
@@ -271,6 +274,8 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 		t.Repeats = repeats
 		t.RepeatingTemplateID = templateID
 		applyRepeat(&t, nextDate, paused != 0, dlOffset)
+		t.IsProject = taskType == taskTypeProject
+		t.Trashed = trashed == 1
 		todos = append(todos, t)
 	}
 	return todos, rows.Err()
@@ -812,4 +817,46 @@ func (d *DB) GroupTodayByParent() bool {
 		return false
 	}
 	return *v == 1
+}
+
+// TrashedTodo returns a todo in the Trash by its exact id, which GetTodo
+// won't find: titles and writes only ever reach live todos.
+func (d *DB) TrashedTodo(id string) (*Todo, error) {
+	rows, err := d.db.Query(todosSelect+"WHERE t.type = 0 AND t.uuid = ? GROUP BY t.uuid", id)
+	if err != nil {
+		return nil, err
+	}
+	todos, err := d.scanTodos(rows)
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(todos) == 0 {
+		return nil, fmt.Errorf("todo not found: %s", id)
+	}
+	t := &todos[0]
+	if t.ChecklistItems, err = d.ListChecklistItems(t.ID); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// TrashedProject returns a project in the Trash by its exact id.
+func (d *DB) TrashedProject(id string) (*Project, error) {
+	rows, err := d.db.Query(projectSelect+` WHERE t.uuid = ? AND t.type = 1 AND t.trashed = 1 GROUP BY t.uuid`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	projects, err := scanProjects(rows)
+	if err != nil || len(projects) == 0 {
+		return nil, fmt.Errorf("project not found: %s", id)
+	}
+	projects[0].Trashed = true
+	return &projects[0], nil
+}
+
+// TrashCount is how many items the Trash lists.
+func (d *DB) TrashCount() (int, error) {
+	return d.count(`SELECT COUNT(*) FROM TMTask WHERE type IN (0, 1) AND trashed = 1`)
 }

@@ -25,6 +25,7 @@ func newViewCmd(name string) *cobra.Command {
 	var flagSince, flagUntil string
 	var flagProject, flagArea, flagTag, flagStatus string
 	var flagIncludeCompleted bool
+	var flagEmpty, flagYes bool
 
 	cmd := &cobra.Command{
 		Use:   name,
@@ -41,8 +42,23 @@ func newViewCmd(name string) *cobra.Command {
 				}
 			}
 
-			if err := dryRunNeedsGUI(flagGUI); err != nil {
+			if name == "trash" && flagEmpty {
+				db, err := getDB()
+				if err != nil {
+					return err
+				}
+				n, err := db.TrashCount()
+				if err != nil {
+					return err
+				}
+				summary := fmt.Sprintf("Emptying the Trash permanently deletes %s; it can't be undone.", plural(n, "item", "items"))
+				return guardDelete(stdout, summary, things.EmptyTrashScript, flagYes, flagDryRun)
+			}
+			if err := dryRunNeedsGUI(flagGUI || flagEmpty); err != nil {
 				return err
+			}
+			if flagGUI && name == "trash" {
+				return runScript(things.ShowTrashScript)
 			}
 			if flagGUI {
 				showID, err := output.ViewNameToShowID(name)
@@ -174,6 +190,11 @@ func newViewCmd(name string) *cobra.Command {
 	case "inbox", "today", "upcoming", "anytime", "someday", "tomorrow", "deadlines", "repeating":
 		cmd.Flags().StringVar(&flagTag, "tag", "", "only todos with this tag (title or id)")
 		cmd.Flags().BoolVar(&flagIncludeCompleted, "include-completed", false, "also todos completed or canceled since Things last logged")
+	}
+
+	if name == "trash" {
+		cmd.Flags().BoolVar(&flagEmpty, "empty", false, "permanently delete everything in the Trash (needs --yes)")
+		cmd.Flags().BoolVar(&flagYes, "yes", false, "with --empty, really empty it")
 	}
 
 	if name == "today" {

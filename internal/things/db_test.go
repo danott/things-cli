@@ -76,7 +76,7 @@ func TestViews(t *testing.T) {
 		"upcoming":      {"tmrw", "later", "tmpl"},
 		"tomorrow":      {"tmrw"},
 		"someday":       {"some"},
-		"trash":         {"binned"},
+		"trash":         {"binned", "gone"}, // trashed todos and projects, newest first
 	}
 	for view, want := range cases {
 		got, err := db.ListTodos(view)

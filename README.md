@@ -50,7 +50,10 @@ things upcoming
 things anytime
 things someday
 things logbook
-things trash
+things trash       # trashed to-dos and projects, newest first, as Things lists them
+things trash --gui # open the Trash in Things (AppleScript; the URL scheme has no Trash)
+things trash --empty         # says how many items would go, deletes nothing
+things trash --empty --yes   # permanently deletes them
 things tomorrow     # dated tomorrow, repeating todos included
 things deadlines    # open todos and projects with a deadline, by date
 things repeating    # repeat templates, with their next date and paused state
@@ -149,6 +152,8 @@ things logbook --md --all > "Things Logbook.md"
 ## Todos
 
 Write commands (`todo add`, `update`, `duplicate`, `complete`, `cancel`, `incomplete`) wait up to 5 seconds (longer while Things starts) until the database shows the change, then print `<id>  <title>`, or the todo with `--json` or `--md`. If Things didn't apply part of it, the command exits 1 and names each field, such as `when (asked 2026-12-01, has none)`. A tag, project or area that doesn't exist fails before anything is written, since Things would drop the tag or file the todo in the Inbox without saying so. `--no-wait` opens the write and returns at once; `--dry-run` never waits.
+
+`todo show` and `project show` also open an id from `things trash`, marked `trashed: true`; titles, writes and MCP only reach live items.
 
 Commands that take a todo or project accept its id or its exact title. A title has to name one item: repeating templates are skipped, an open item wins over a finished one, and one finished since Things last logged wins over one in the Logbook. If more than one is left, or none, the command fails and lists the ids (or suggests a near-miss title) instead of guessing. `--project`, `--area` and `--tag` work the same way.
 

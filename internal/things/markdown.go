@@ -41,6 +41,9 @@ func TodoToMarkdown(t *Todo) string {
 		}
 		return t.Format(time.RFC3339)
 	}
+	if t.Trashed {
+		readOnly("trashed", "true")
+	}
 	readOnly("repeats", t.Repeats)
 	readOnly("project-id", t.ProjectID)
 	readOnly("area-id", t.AreaID)
@@ -93,6 +96,9 @@ func ProjectToMarkdown(p *Project) string {
 	line("deadline", day(p.DueDate))
 	line("tags", p.TagNames)
 	line("area", p.AreaName)
+	if p.Trashed {
+		line("trashed", "true")
+	}
 	if p.Progress != nil && p.Progress.Total > 0 {
 		line("progress", fmt.Sprintf("%d/%d", p.Progress.Done, p.Progress.Total))
 	}
