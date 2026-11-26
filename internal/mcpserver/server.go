@@ -24,14 +24,7 @@ import (
 type Store interface {
 	ListProjects() ([]things.Project, error)
 	ListAreas() ([]things.Area, error)
-	ListTodos(view string) ([]things.Todo, error)
-	ListTodosWithCompleted(view string) ([]things.Todo, error)
-	ListProjectTodos(titleOrID string) ([]things.Todo, error)
-	ListProjectTodosWithCompleted(titleOrID string) ([]things.Todo, error)
-	ListAreaTodos(titleOrID string) ([]things.Todo, error)
-	ListAreaTodosWithCompleted(titleOrID string) ([]things.Todo, error)
-	ListTagTodos(titleOrID string) ([]things.Todo, error)
-	ListTagTodosWithCompleted(titleOrID string) ([]things.Todo, error)
+	Todos(q things.TodoQuery) ([]things.Todo, error)
 	GetTodo(titleOrID string) (*things.Todo, error)
 	// GetProject, ResolveArea and ResolveTag fail on an unknown or
 	// ambiguous name, so a typo isn't read as an empty list.
@@ -347,73 +340,41 @@ type todosOut struct {
 }
 
 func (s *server) listTodos(_ context.Context, _ *mcp.CallToolRequest, in listTodosIn) (*mcp.CallToolResult, todosOut, error) {
-	given := 0
-	for _, v := range []string{in.Project, in.Area, in.View} {
-		if v != "" {
-			given++
-		}
+	if in.View != "" && !slices.Contains(views, in.View) {
+		return nil, todosOut{}, fmt.Errorf("unknown view %q: use one of %s", in.View, strings.Join(views, ", "))
 	}
-	if given > 1 {
-		return nil, todosOut{}, errors.New("give one of project, area or view")
-	}
-	if given == 0 && in.Tag == "" {
-		return nil, todosOut{}, errors.New("give a project, an area, a view or a tag")
-	}
-
-	var (
-		todos []things.Todo
-		err   error
-	)
+	q := things.TodoQuery{View: in.View, IncludeCompleted: in.IncludeCompleted}
 	if in.Tag != "" {
 		tag, err := s.Store.ResolveTag(in.Tag)
 		if err != nil {
 			return nil, todosOut{}, err
 		}
-		in.Tag = tag.Name
+		q.TagID = tag.ID
 	}
 	if in.Project != "" {
 		p, err := s.Store.GetProject(in.Project)
 		if err != nil {
 			return nil, todosOut{}, err
 		}
-		in.Project = p.ID
+		q.Project = p.ID
 	}
 	if in.Area != "" {
 		a, err := s.Store.ResolveArea(in.Area)
 		if err != nil {
 			return nil, todosOut{}, err
 		}
-		in.Area = a.ID
+		q.Area = a.ID
 	}
-	pick := func(open, withCompleted func(string) ([]things.Todo, error), arg string) {
-		if in.IncludeCompleted {
-			todos, err = withCompleted(arg)
-		} else {
-			todos, err = open(arg)
-		}
+	if err := q.Validate(); err != nil {
+		return nil, todosOut{}, err
 	}
-	switch {
-	case in.Project != "":
-		pick(s.Store.ListProjectTodos, s.Store.ListProjectTodosWithCompleted, in.Project)
-	case in.Area != "":
-		pick(s.Store.ListAreaTodos, s.Store.ListAreaTodosWithCompleted, in.Area)
-	case in.View != "":
-		if !slices.Contains(views, in.View) {
-			return nil, todosOut{}, fmt.Errorf("unknown view %q: use one of %s", in.View, strings.Join(views, ", "))
-		}
-		pick(s.Store.ListTodos, s.Store.ListTodosWithCompleted, in.View)
-	default:
-		pick(s.Store.ListTagTodos, s.Store.ListTagTodosWithCompleted, in.Tag)
-	}
+	todos, err := s.Store.Todos(q)
 	if err != nil {
 		return nil, todosOut{}, err
 	}
 
 	out := todosOut{Todos: []todoSummary{}}
 	for _, t := range todos {
-		if in.Tag != "" && !slices.Contains(splitTags(t.TagNames), in.Tag) {
-			continue
-		}
 		out.Todos = append(out.Todos, summarize(t))
 	}
 	return nil, out, nil

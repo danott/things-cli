@@ -25,6 +25,7 @@ func newViewCmd(name string) *cobra.Command {
 	var flagAll bool
 	var flagSince, flagUntil string
 	var flagProject, flagArea, flagTag, flagStatus string
+	var flagIncludeCompleted bool
 
 	cmd := &cobra.Command{
 		Use:   name,
@@ -105,12 +106,18 @@ func newViewCmd(name string) *cobra.Command {
 					todos = todos[:defaultLogbookLimit]
 					fmt.Fprintf(os.Stderr, "logbook: showing the newest %d; pass --all, --limit or --since for more\n", defaultLogbookLimit)
 				}
-			case name == "today" && flagMorning:
-				todos, err = db.ListTodos("today-morning")
-			case name == "today" && flagEvening:
-				todos, err = db.ListTodos("today-evening")
 			default:
-				todos, err = db.ListTodos(name)
+				q := things.TodoQuery{View: name, IncludeCompleted: flagIncludeCompleted}
+				switch {
+				case name == "today" && flagMorning:
+					q.View = "today-morning"
+				case name == "today" && flagEvening:
+					q.View = "today-evening"
+				}
+				if err := resolveTagQuery(db, &q, flagTag); err != nil {
+					return err
+				}
+				todos, err = db.Todos(q)
 			}
 
 			if err != nil {
@@ -151,6 +158,12 @@ func newViewCmd(name string) *cobra.Command {
 
 	cmd.Flags().BoolVarP(&flagVerbose, "verbose", "v", false, "show todo IDs")
 	cmd.Flags().BoolVar(&flagGUI, "gui", false, "navigate to the view in Things.app")
+
+	switch name {
+	case "inbox", "today", "upcoming", "anytime", "someday":
+		cmd.Flags().StringVar(&flagTag, "tag", "", "only todos with this tag (title or id)")
+		cmd.Flags().BoolVar(&flagIncludeCompleted, "include-completed", false, "also todos completed or canceled since Things last logged")
+	}
 
 	if name == "today" {
 		cmd.Flags().BoolVar(&flagMorning, "morning", false, "show morning items only")

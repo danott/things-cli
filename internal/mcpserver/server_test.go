@@ -21,7 +21,8 @@ type fakeThings struct {
 	todos  map[string]*things.Todo
 	opened []string
 	// ignore makes it drop writes, as Things does with an unknown tag.
-	ignore bool
+	ignore  bool
+	queries []things.TodoQuery
 }
 
 func newFake(todos ...things.Todo) *fakeThings {
@@ -297,17 +298,20 @@ func (f *fakeThings) ResolveTag(s string) (*things.Tag, error) {
 func (f *fakeThings) ListProjects() ([]things.Project, error) {
 	return []things.Project{{ID: "p1", Name: "Work", TagNames: "a,b"}}, nil
 }
-func (f *fakeThings) ListAreas() ([]things.Area, error)                    { return nil, nil }
-func (f *fakeThings) ListTodos(string) ([]things.Todo, error)              { return f.all(), nil }
-func (f *fakeThings) ListTodosWithCompleted(string) ([]things.Todo, error) { return f.all(), nil }
-func (f *fakeThings) ListProjectTodos(string) ([]things.Todo, error)       { return f.all(), nil }
-func (f *fakeThings) ListProjectTodosWithCompleted(string) ([]things.Todo, error) {
-	return f.all(), nil
+func (f *fakeThings) ListAreas() ([]things.Area, error) { return nil, nil }
+
+// Todos records the query and filters by tag, as the database does; the
+// fake has no views or projects, so every todo is in scope.
+func (f *fakeThings) Todos(q things.TodoQuery) ([]things.Todo, error) {
+	f.queries = append(f.queries, q)
+	var out []things.Todo
+	for _, t := range f.all() {
+		if q.TagID == "" || slices.Contains(strings.Split(t.TagNames, ","), strings.TrimPrefix(q.TagID, "tag-")) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
-func (f *fakeThings) ListAreaTodos(string) ([]things.Todo, error)              { return f.all(), nil }
-func (f *fakeThings) ListAreaTodosWithCompleted(string) ([]things.Todo, error) { return f.all(), nil }
-func (f *fakeThings) ListTagTodos(string) ([]things.Todo, error)               { return f.all(), nil }
-func (f *fakeThings) ListTagTodosWithCompleted(string) ([]things.Todo, error)  { return f.all(), nil }
 
 // connect starts the server on the fake and returns a client session.
 func connect(t *testing.T, f *fakeThings) *mcp.ClientSession {

@@ -59,6 +59,10 @@ things today --verbose
 things today --morning
 things today --evening
 
+# Narrow a view by tag, or add what was finished since Things last logged
+things today --tag Errands
+things anytime --include-completed
+
 # Logbook pagination and filtering
 things logbook --limit 20
 things logbook --offset 40
@@ -148,9 +152,11 @@ Commands that take a todo or project accept its id or its exact title. A title h
 things todo list --project "Website Redesign"
 things todo list --area "Work"
 things todo list --tag "Errands"
+things todo list --project "Sprint 42" --tag Ready      # a tag narrows a project or area
+things todo list --area "Work" --include-completed      # plus todos finished since the last log
 ```
 
-Exactly one of `--project`, `--area`, or `--tag` is required. Values can be a title or UUID.
+Give `--project` or `--area`, `--tag`, or a tag with either. Values can be a title or UUID. Every todo keeps all its tags in the output.
 
 ### Show
 

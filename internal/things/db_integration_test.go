@@ -427,7 +427,7 @@ func TestProjectTodosMatchGUI(t *testing.T) {
 	var name string
 	var dbTodos []Todo
 	for _, p := range projects {
-		todos, err := db.ListProjectTodos(p.Name)
+		todos, err := db.Todos(TodoQuery{Project: p.ID})
 		if err != nil || len(todos) == 0 {
 			continue
 		}
@@ -481,7 +481,7 @@ func TestAreaTodosMatchGUI(t *testing.T) {
 	var name string
 	var dbTodos []Todo
 	for _, a := range areas {
-		todos, err := db.ListAreaTodos(a.Name)
+		todos, err := db.Todos(TodoQuery{Area: a.ID})
 		if err != nil || len(todos) == 0 {
 			continue
 		}
@@ -535,7 +535,7 @@ func TestTagTodosMatchGUI(t *testing.T) {
 	var name string
 	var dbTodos []Todo
 	for _, tag := range tags {
-		todos, err := db.ListTagTodos(tag.Name)
+		todos, err := db.Todos(TodoQuery{TagID: tag.ID})
 		if err != nil || len(todos) == 0 {
 			continue
 		}

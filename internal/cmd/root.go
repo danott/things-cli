@@ -149,3 +149,16 @@ func clearEmptyFlags(cmd *cobra.Command, b *things.URLBuilder, names ...string) 
 	}
 	return cleared
 }
+
+// resolveTagQuery sets q.TagID from a tag title or id, if one is given.
+func resolveTagQuery(db *things.DB, q *things.TodoQuery, tag string) error {
+	if tag == "" {
+		return nil
+	}
+	t, err := db.ResolveTag(tag)
+	if err != nil {
+		return err
+	}
+	q.TagID = t.ID
+	return nil
+}
