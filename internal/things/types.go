@@ -57,14 +57,38 @@ type LogbookOptions struct {
 }
 
 type Project struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Status         Status     `json:"status"`
-	Notes          string     `json:"notes,omitempty"`
-	AreaName       string     `json:"areaName,omitempty"`
-	TagNames       string     `json:"tagNames,omitempty"`
-	DueDate        *time.Time `json:"dueDate,omitempty"`
-	ActivationDate *time.Time `json:"activationDate,omitempty"`
+	ID               string     `json:"id"`
+	Name             string     `json:"name"`
+	Status           Status     `json:"status"`
+	Notes            string     `json:"notes,omitempty"`
+	AreaID           string     `json:"areaID,omitempty"`
+	AreaName         string     `json:"areaName,omitempty"`
+	TagNames         string     `json:"tagNames,omitempty"`
+	DueDate          *time.Time `json:"dueDate,omitempty"`
+	ActivationDate   *time.Time `json:"activationDate,omitempty"`
+	CreationDate     *time.Time `json:"creationDate,omitempty"`
+	ModificationDate *time.Time `json:"modificationDate,omitempty"`
+	CompletionDate   *time.Time `json:"completionDate,omitempty"`
+	CancellationDate *time.Time `json:"cancellationDate,omitempty"`
+	Progress         *Progress  `json:"progress,omitempty"`
+
+	// The project page: filled by ProjectPage, not by lists.
+	LoggedCount int       `json:"loggedCount,omitempty"`
+	Headings    []Heading `json:"headings,omitempty"`
+	Todos       []Todo    `json:"todos,omitempty"`
+}
+
+// Progress is a project's pie: Done of Total to-dos, canceled ones
+// counted in both, as Things counts them.
+type Progress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+// Heading is a heading in a project.
+type Heading struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type Area struct {

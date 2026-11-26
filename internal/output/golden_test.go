@@ -73,8 +73,12 @@ func TestGoldenProjectsAreasTags(t *testing.T) {
 	golden(t, "projects.txt", renderTo(func(b *strings.Builder) { PrintProjectsText(b, projects, true) }))
 	golden(t, "projects.md", renderTo(func(b *strings.Builder) { PrintProjectsMarkdown(b, projects) }))
 	golden(t, "projects.json", renderTo(func(b *strings.Builder) { _ = PrintProjectsJSON(b, projects) }))
-	golden(t, "project.txt", renderTo(func(b *strings.Builder) { PrintProjectText(b, &projects[0]) }))
-	golden(t, "project.md", renderTo(func(b *strings.Builder) { PrintProjectMarkdown(b, &projects[0]) }))
+	page := projects[0]
+	page.Progress = &things.Progress{Done: 27, Total: 34}
+	page.Headings = []things.Heading{{ID: "h1", Name: "Tiles"}, {ID: "h2", Name: "Empty"}}
+	page.Todos = []things.Todo{{ID: "t0", Name: "Pick a style"}, {ID: "t1", Name: "Buy tiles", HeadingID: "h1"}}
+	page.LoggedCount = 27
+	golden(t, "project.md", renderTo(func(b *strings.Builder) { PrintProject(b, &page) }))
 	golden(t, "project.json", renderTo(func(b *strings.Builder) { _ = PrintProjectJSON(b, &projects[0]) }))
 	golden(t, "areas.txt", renderTo(func(b *strings.Builder) { PrintAreasText(b, areas, false) }))
 	golden(t, "areas.md", renderTo(func(b *strings.Builder) { PrintAreasMarkdown(b, areas) }))

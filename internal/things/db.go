@@ -476,41 +476,15 @@ func stopTime(t Todo) time.Time {
 
 // ListProjects returns all open projects.
 func (d *DB) ListProjects() ([]Project, error) {
-	rows, err := d.db.Query(`
-		SELECT t.uuid, t.title, t.status, COALESCE(t.notes, ''),
-		       COALESCE(a.title, ''), t.startDate, t.deadline,
-		       GROUP_CONCAT(tag.title)
-		FROM TMTask t
-		LEFT JOIN TMArea a ON t.area = a.uuid
-		LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
-		LEFT JOIN TMTag tag ON tt.tags = tag.uuid
+	rows, err := d.db.Query(projectSelect + `
 		WHERE t.type = 1 AND t.trashed = 0 AND t.status = 0
 		GROUP BY t.uuid
-		ORDER BY t."index"
-	`)
+		ORDER BY t."index"`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	var projects []Project
-	for rows.Next() {
-		var p Project
-		var status int
-		var startDate, deadline *int64
-		var tags *string
-		if err := rows.Scan(&p.ID, &p.Name, &status, &p.Notes, &p.AreaName, &startDate, &deadline, &tags); err != nil {
-			return nil, err
-		}
-		p.Status = dbStatusToStatus(status)
-		p.ActivationDate = optionalThingsDate(startDate)
-		p.DueDate = optionalThingsDate(deadline)
-		if tags != nil {
-			p.TagNames = *tags
-		}
-		projects = append(projects, p)
-	}
-	return projects, rows.Err()
+	return scanProjects(rows)
 }
 
 // GetProject returns a project by UUID or title.
@@ -521,31 +495,96 @@ func (d *DB) GetProject(titleOrID string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	row := d.db.QueryRow(`
-		SELECT t.uuid, t.title, t.status, COALESCE(t.notes, ''),
-		       COALESCE(a.title, ''), t.startDate, t.deadline,
-		       GROUP_CONCAT(tag.title)
-		FROM TMTask t
-		LEFT JOIN TMArea a ON t.area = a.uuid
-		LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
-		LEFT JOIN TMTag tag ON tt.tags = tag.uuid
-		WHERE t.uuid = ? AND t.type = 1
-		GROUP BY t.uuid
-	`, id)
-	var p Project
-	var status int
-	var startDate, deadline *int64
-	var tags *string
-	if err := row.Scan(&p.ID, &p.Name, &status, &p.Notes, &p.AreaName, &startDate, &deadline, &tags); err != nil {
+	rows, err := d.db.Query(projectSelect+` WHERE t.uuid = ? AND t.type = 1 GROUP BY t.uuid`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	projects, err := scanProjects(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(projects) == 0 {
 		return nil, fmt.Errorf("project not found: %s", titleOrID)
 	}
-	p.Status = dbStatusToStatus(status)
-	p.ActivationDate = optionalThingsDate(startDate)
-	p.DueDate = optionalThingsDate(deadline)
-	if tags != nil {
-		p.TagNames = *tags
+	return &projects[0], nil
+}
+
+const projectSelect = `
+	SELECT t.uuid, t.title, t.status, COALESCE(t.notes, ''),
+	       COALESCE(a.title, ''), COALESCE(a.uuid, ''), t.startDate, t.deadline,
+	       GROUP_CONCAT(tag.title), t.creationDate, t.userModificationDate, t.stopDate,
+	       COALESCE(t.untrashedLeafActionsCount, 0), COALESCE(t.openUntrashedLeafActionsCount, 0)
+	FROM TMTask t
+	LEFT JOIN TMArea a ON t.area = a.uuid
+	LEFT JOIN TMTaskTag tt ON t.uuid = tt.tasks
+	LEFT JOIN TMTag tag ON tt.tags = tag.uuid`
+
+func scanProjects(rows *sql.Rows) ([]Project, error) {
+	var projects []Project
+	for rows.Next() {
+		var p Project
+		var status, total, open int
+		var startDate, deadline *int64
+		var created, modified, stop *float64
+		var tags *string
+		if err := rows.Scan(&p.ID, &p.Name, &status, &p.Notes, &p.AreaName, &p.AreaID, &startDate, &deadline,
+			&tags, &created, &modified, &stop, &total, &open); err != nil {
+			return nil, err
+		}
+		p.Status = dbStatusToStatus(status)
+		p.ActivationDate = optionalThingsDate(startDate)
+		p.DueDate = optionalThingsDate(deadline)
+		p.CreationDate = optionalTime(created)
+		p.ModificationDate = optionalTime(modified)
+		if stop != nil {
+			st := unixToTime(*stop)
+			if p.Status == StatusCompleted {
+				p.CompletionDate = &st
+			} else if p.Status == StatusCanceled {
+				p.CancellationDate = &st
+			}
+		}
+		p.Progress = &Progress{Done: total - open, Total: total}
+		if tags != nil {
+			p.TagNames = *tags
+		}
+		projects = append(projects, p)
 	}
-	return &p, nil
+	return projects, rows.Err()
+}
+
+// ProjectPage is GetProject plus what its page in Things shows: its open
+// todos in order, its open headings (empty ones too) and how many of its
+// items are in the Logbook.
+func (d *DB) ProjectPage(titleOrID string) (*Project, error) {
+	p, err := d.GetProject(titleOrID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.db.Query(`SELECT uuid, COALESCE(title, '') FROM TMTask
+		WHERE type = 2 AND project = ? AND trashed = 0 AND status = 0 ORDER BY "index"`, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var h Heading
+		if err := rows.Scan(&h.ID, &h.Name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		p.Headings = append(p.Headings, h)
+	}
+	rows.Close()
+	if p.Todos, err = d.Todos(TodoQuery{Project: p.ID}); err != nil {
+		return nil, err
+	}
+	p.LoggedCount, err = d.count(`SELECT COUNT(DISTINCT t.uuid) FROM TMTask t
+		LEFT JOIN TMTask h ON t.heading = h.uuid AND h.type = 2
+		WHERE t.type = 0 AND t.trashed = 0 AND t.status IN (2, 3)
+		  AND COALESCE(t.project, h.project) = ?
+		  AND t.stopDate <= (SELECT manualLogDate FROM TMSettings LIMIT 1)`, p.ID)
+	return p, err
 }
 
 // ListAreas returns all areas ordered by index.

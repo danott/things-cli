@@ -160,31 +160,9 @@ func PrintProjectsJSON(w io.Writer, projects []things.Project) error {
 	return enc.Encode(projects)
 }
 
-func PrintProjectText(w io.Writer, p *things.Project) {
+// PrintProject writes a project's page; text and --md are the same.
+func PrintProject(w io.Writer, p *things.Project) {
 	fmt.Fprint(w, things.ProjectToMarkdown(p))
-}
-
-func PrintProjectMarkdown(w io.Writer, p *things.Project) {
-	fmt.Fprintln(w, "---")
-	fmt.Fprintf(w, "id: %s\n", p.ID)
-	fmt.Fprintf(w, "status: %s\n", p.Status)
-	if p.AreaName != "" {
-		fmt.Fprintf(w, "area: %s\n", p.AreaName)
-	}
-	if p.TagNames != "" {
-		fmt.Fprintf(w, "tags: %s\n", p.TagNames)
-	}
-	if p.ActivationDate != nil {
-		fmt.Fprintf(w, "when: %s\n", p.ActivationDate.Format("2006-01-02"))
-	}
-	if p.DueDate != nil {
-		fmt.Fprintf(w, "deadline: %s\n", p.DueDate.Format("2006-01-02"))
-	}
-	fmt.Fprintln(w, "---")
-	fmt.Fprintf(w, "\n# %s\n", p.Name)
-	if p.Notes != "" {
-		fmt.Fprintf(w, "\n%s\n", p.Notes)
-	}
 }
 
 func PrintProjectJSON(w io.Writer, p *things.Project) error {

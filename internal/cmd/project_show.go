@@ -38,7 +38,7 @@ func newProjectShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			project, err := db.GetProject(id)
+			project, err := db.ProjectPage(id)
 			if err != nil {
 				return err
 			}
@@ -46,11 +46,8 @@ func newProjectShowCmd() *cobra.Command {
 			if flagJSON {
 				return output.PrintProjectJSON(stdout, project)
 			}
-			if flagMarkdown {
-				output.PrintProjectMarkdown(stdout, project)
-				return nil
-			}
-			output.PrintProjectText(stdout, project)
+			// Text and --md are the same page.
+			output.PrintProject(stdout, project)
 			return nil
 		},
 	}

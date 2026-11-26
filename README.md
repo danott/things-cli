@@ -306,6 +306,8 @@ things project show <title_or_id> --json
 things project show <title_or_id> --gui
 ```
 
+`project show` prints the project's page as Things shows it: frontmatter with progress (`27/34`, canceled to-dos counted), the notes, the open to-dos under their headings (empty headings too, in the GUI's order), and how many items are logged. Text and `--md` print the same page; `--json` adds `progress`, `loggedCount`, `headings` and `todos`. MCP `get_project` returns the same Markdown.
+
 ### Add
 
 ```bash
@@ -340,6 +342,8 @@ things project delete <title_or_id>
 ```bash
 things area list
 things area list --json
+things area show "Home"                # its to-dos in Things' order, then its open projects with progress
+things area show "Home" --json         # {id, name, todos, projects}
 things area add "Health"
 things area rename "Health" "Wellness"
 things area delete "Wellness"          # says what would go to the Trash, deletes nothing
@@ -411,6 +415,7 @@ Example — create a project with headings and todos in one shot:
 |---|---|
 | `list_projects` / `list_areas` | Open projects; areas |
 | `list_todos(project \| area \| view, tag?, include_completed?)` | Todo summaries in Things' order; `tag` alone lists every todo with that tag |
+| `get_project(id)` | A project's page as Markdown, as `project show` prints it: progress, notes, open todos under their headings, logged count |
 | `get_todo(id)` | One todo as a Markdown document, as `todo show` prints it |
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |

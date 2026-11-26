@@ -29,6 +29,7 @@ type Store interface {
 	// GetProject, ResolveArea and ResolveTag fail on an unknown or
 	// ambiguous name, so a typo isn't read as an empty list.
 	GetProject(titleOrID string) (*things.Project, error)
+	ProjectPage(titleOrID string) (*things.Project, error)
 	ResolveArea(titleOrID string) (*things.Area, error)
 	ResolveTag(titleOrID string) (*things.Tag, error)
 	TodosTitled(title string) ([]things.Todo, error)
@@ -165,7 +166,8 @@ func New(o Options) *mcp.Server {
 		Name: "list_todos",
 		Description: "Todos in Things' order, as summaries (get_todo has the notes and checklist). " +
 			"Give one of project, area or view; tag narrows them, or lists every todo with that tag on its own. " +
-			"Open todos only, unless include_completed adds those completed or canceled since Things last moved them to the Logbook.",
+			"Open todos only, unless include_completed adds those completed or canceled since Things last moved them to the Logbook. " +
+			"An area's list has the todos filed in it; list_projects has its projects.",
 		Annotations: read,
 	}, s.listTodos)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -176,6 +178,12 @@ func New(o Options) *mcp.Server {
 			"Long ranges are cut at whole days, newest first, and the answer says how to get the rest.",
 		Annotations: read,
 	}, s.listLogbook)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "get_project",
+		Description: "One project as its page in Things, in Markdown: frontmatter with progress, notes, its open todos " +
+			"under their headings (empty headings too), and how many items are logged. The same as `things project show`.",
+		Annotations: read,
+	}, s.getProject)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "get_todo",
 		Description: "One todo as a Markdown document: frontmatter, title, notes and checklist.",
@@ -924,4 +932,12 @@ func (s *server) changeTags(ctx context.Context, _ *mcp.CallToolRequest, in chan
 	}
 	return s.apply(ctx, current.ID, []*things.URLBuilder{things.JSONCommand(string(payload), token, false)},
 		[]things.Check{things.TagsCheck(tags)})
+}
+
+func (s *server) getProject(_ context.Context, _ *mcp.CallToolRequest, in idInput) (*mcp.CallToolResult, any, error) {
+	p, err := s.Store.ProjectPage(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: things.ProjectToMarkdown(p)}}}, nil, nil
 }

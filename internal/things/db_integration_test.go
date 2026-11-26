@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -462,6 +463,9 @@ func TestProjectTodosMatchGUI(t *testing.T) {
 			jxaIDs = append(jxaIDs, td.ID)
 		}
 	}
+	if strings.Join(dbIDs, ",") != strings.Join(jxaIDs, ",") {
+		t.Errorf("project %q order differs:\n db  %v\n jxa %v", name, dbIDs, jxaIDs)
+	}
 
 	onlyJXA, onlyDB, _ := setDiff(jxaIDs, dbIDs)
 	if len(onlyJXA) > 0 || len(onlyDB) > 0 {
@@ -512,9 +516,15 @@ func TestAreaTodosMatchGUI(t *testing.T) {
 	for i, td := range dbTodos {
 		dbIDs[i] = td.ID
 	}
-	jxaIDs := make([]string, len(jxaTodos))
-	for i, td := range jxaTodos {
-		jxaIDs[i] = td.ID
+	// JXA's area.toDos() also has finished todos; compare open ones, in order.
+	var jxaIDs []string
+	for _, td := range jxaTodos {
+		if td.Status == StatusOpen {
+			jxaIDs = append(jxaIDs, td.ID)
+		}
+	}
+	if strings.Join(dbIDs, ",") != strings.Join(jxaIDs, ",") {
+		t.Errorf("area %q order differs:\n db  %v\n jxa %v", name, dbIDs, jxaIDs)
 	}
 
 	onlyJXA, onlyDB, _ := setDiff(jxaIDs, dbIDs)

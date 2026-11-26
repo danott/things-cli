@@ -280,6 +280,17 @@ func (f *fakeThings) GetProject(s string) (*things.Project, error) {
 	}
 	return nil, fmt.Errorf("no project titled %q", s)
 }
+func (f *fakeThings) ProjectPage(s string) (*things.Project, error) {
+	p, err := f.GetProject(s)
+	if err != nil {
+		return nil, err
+	}
+	p.Headings = []things.Heading{{ID: "h1", Name: "Later"}}
+	p.Todos = f.all()
+	p.LoggedCount = 2
+	return p, nil
+}
+
 func (f *fakeThings) ResolveArea(s string) (*things.Area, error) {
 	if s == "Home" || s == "a1" {
 		return &things.Area{ID: "a1", Name: "Home"}, nil
@@ -365,7 +376,7 @@ func TestListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	want := "add_tag append_note cancel_todo change_tags complete_todo get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
+	want := "add_tag append_note cancel_todo change_tags complete_todo get_project get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
 	slices.Sort(names)
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("tools = %s, want %s", got, want)
@@ -906,5 +917,17 @@ func TestChangeTags(t *testing.T) {
 	text, isErr = call(t, cs, "change_tags", map[string]any{"id": "a", "add": []string{"Nope"}, "remove": []string{"Work"}})
 	if !isErr || len(f.opened) != 1 || f.todos["a"].TagNames != "Work,Working" {
 		t.Errorf("unknown tag: %s, opened %v", text, f.opened)
+	}
+}
+
+func TestGetProject(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "Tile the floor", Status: things.StatusOpen})
+	text, isErr := call(t, connect(t, f), "get_project", map[string]any{"id": "Work"})
+	p, _ := f.ProjectPage("Work")
+	if isErr || text != things.ProjectToMarkdown(p) || !strings.Contains(text, "- [ ] Tile the floor") || !strings.Contains(text, "## Later") {
+		t.Errorf("get_project = %s", text)
+	}
+	if _, isErr := call(t, connect(t, f), "get_project", map[string]any{"id": "Nope"}); !isErr {
+		t.Error("unknown project should fail")
 	}
 }

@@ -15,6 +15,7 @@ func newAreaCmd() *cobra.Command {
 	}
 
 	cmd.AddCommand(newAreaListCmd())
+	cmd.AddCommand(newAreaShowCmd())
 	cmd.AddCommand(newAreaAddCmd())
 	cmd.AddCommand(newAreaRenameCmd())
 	cmd.AddCommand(newAreaDeleteCmd())

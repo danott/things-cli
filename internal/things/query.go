@@ -53,6 +53,9 @@ type scope struct {
 	pred  string
 	args  []any
 	order string
+	// group orders before the status, so with completed todos each group
+	// (a project's headings) lists its open todos first.
+	group string
 	// donePred replaces pred for finished todos (Upcoming shows only
 	// finished ones still dated ahead); "" means pred.
 	donePred string
@@ -65,9 +68,15 @@ func (q TodoQuery) scope(now time.Time) (scope, error) {
 	today := encodeThingsDate(now)
 	switch {
 	case q.Project != "":
-		return scope{pred: "COALESCE(p.uuid, hp.uuid) = ?", args: []any{q.Project}, order: byIndex}, nil
+		// Todos at the project's root first, then each heading in order.
+		return scope{pred: "COALESCE(p.uuid, hp.uuid) = ?", args: []any{q.Project},
+			group: `(t.heading IS NOT NULL), h."index"`, order: byIndex}, nil
 	case q.Area != "":
-		return scope{pred: "a.uuid = ?", args: []any{q.Area}, order: byIndex}, nil
+		// As Things orders an area's loose todos (matches JXA area.toDos()):
+		// Anytime before Someday, then by date, then Today's order.
+		return scope{pred: "a.uuid = ?", args: []any{q.Area},
+			order: `(t.start <> 1), COALESCE(t.startDate, t.rt1_nextInstanceStartDate),
+				CASE WHEN t.start <> 1 THEN t.todayIndex END, t."index"`}, nil
 	case q.View == "":
 		return scope{pred: "1 = 1", order: byIndex}, nil
 	}
@@ -140,10 +149,10 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 			}
 			query = todosQuery + " AND ((t.status = 0 AND " + s.pred + ") OR (t.status IN (2, 3) AND t.stopDate > " +
 				"(SELECT manualLogDate FROM TMSettings LIMIT 1) AND " + done + "))" + tag +
-				" GROUP BY t.uuid ORDER BY t.status ASC, " + s.order
+				" GROUP BY t.uuid ORDER BY " + prefix(s.group) + "t.status ASC, " + s.order
 			args = append(append(args, s.args...), doneArgs...)
 		} else {
-			query = todosQuery + " AND t.status = 0 AND " + s.pred + tag + " GROUP BY t.uuid ORDER BY " + s.order
+			query = todosQuery + " AND t.status = 0 AND " + s.pred + tag + " GROUP BY t.uuid ORDER BY " + prefix(s.group) + s.order
 			args = append(args, s.args...)
 		}
 	}
@@ -161,4 +170,11 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 // ListTodos returns the open todos in a view.
 func (d *DB) ListTodos(view string) ([]Todo, error) {
 	return d.Todos(TodoQuery{View: strings.ToLower(view)})
+}
+
+func prefix(group string) string {
+	if group == "" {
+		return ""
+	}
+	return group + ", "
 }

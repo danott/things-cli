@@ -69,25 +69,63 @@ func TodoToMarkdown(t *Todo) string {
 	return b.String()
 }
 
-// ProjectToMarkdown renders a Project as a markdown document with frontmatter,
-// matching the format used by TodoToMarkdown.
+// ProjectToMarkdown renders a project as its page in Things: frontmatter
+// with the keys that have values, the notes, the open todos under their
+// headings (empty headings too), and how many items are logged. Todos and
+// headings come from ProjectPage.
 func ProjectToMarkdown(p *Project) string {
 	var b strings.Builder
-
-	when := ""
-	if p.ActivationDate != nil {
-		when = p.ActivationDate.Format("2006-01-02")
+	b.WriteString("---\n")
+	line := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(&b, "%s: %s\n", k, v)
+		}
 	}
-	deadline := ""
-	if p.DueDate != nil {
-		deadline = p.DueDate.Format("2006-01-02")
+	day := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.Format("2006-01-02")
 	}
-	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\narea: %s\n---\n\n",
-		p.ID, p.Status, when, deadline, p.TagNames, p.AreaName)
-
+	line("id", p.ID)
+	line("status", string(p.Status))
+	line("when", day(p.ActivationDate))
+	line("deadline", day(p.DueDate))
+	line("tags", p.TagNames)
+	line("area", p.AreaName)
+	if p.Progress != nil && p.Progress.Total > 0 {
+		line("progress", fmt.Sprintf("%d/%d", p.Progress.Done, p.Progress.Total))
+	}
+	b.WriteString("---\n\n")
 	fmt.Fprintf(&b, "# %s\n", p.Name)
 	if p.Notes != "" {
 		fmt.Fprintf(&b, "\n%s\n", p.Notes)
+	}
+
+	byHeading := map[string][]Todo{}
+	for _, t := range p.Todos {
+		byHeading[t.HeadingID] = append(byHeading[t.HeadingID], t)
+	}
+	items := func(todos []Todo) {
+		if len(todos) == 0 {
+			return
+		}
+		b.WriteString("\n")
+		for _, t := range todos {
+			fmt.Fprintf(&b, "- [ ] %s\n", t.Name)
+		}
+	}
+	items(byHeading[""])
+	for _, h := range p.Headings {
+		fmt.Fprintf(&b, "\n## %s\n", h.Name)
+		items(byHeading[h.ID])
+	}
+	if p.LoggedCount > 0 {
+		noun := "items"
+		if p.LoggedCount == 1 {
+			noun = "item"
+		}
+		fmt.Fprintf(&b, "\n%d logged %s\n", p.LoggedCount, noun)
 	}
 	return b.String()
 }
