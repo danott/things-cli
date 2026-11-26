@@ -450,3 +450,32 @@ func CheckNames(s NameStore, tags []string, list string) error {
 	}
 	return nil
 }
+
+// ScheduleChecks check a when value as schedule_todo and `todo move` send
+// it: with the start for anytime and someday, and the reminder after @.
+func ScheduleChecks(when string, now time.Time) []Check {
+	var cs []Check
+	if c, ok := WhenCheck(when, now); ok {
+		cs = append(cs, c)
+	}
+	base, reminder, _ := strings.Cut(when, "@")
+	if base == "anytime" || base == "someday" {
+		cs = append(cs, checkEq("start", base, func(t *Todo) string { return t.Start }))
+	}
+	if reminder != "" {
+		cs = append(cs, checkEq("reminder", reminder, func(t *Todo) string { return t.Reminder }))
+	}
+	return cs
+}
+
+// InboxCheck holds once a todo is in the Inbox: no project, area or heading.
+func InboxCheck() Check {
+	return Check{Field: "list", Want: "Inbox", Has: func(t *Todo) string {
+		if t.Start == "inbox" && todoListName(t) == "" {
+			return "Inbox"
+		}
+		return todoListName(t)
+	}, OK: func(t *Todo) bool {
+		return t.Start == "inbox" && t.ProjectID == "" && t.AreaID == "" && t.HeadingID == ""
+	}}
+}

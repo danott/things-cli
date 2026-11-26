@@ -253,6 +253,13 @@ things todo note <title_or_id> "How it went: shipped, import was slow"
 git log -1 --format=%B | things todo note <title_or_id> -
 ```
 
+### Move
+
+```bash
+things todo move <title_or_id> --to Inbox                     # AppleScript; the URL scheme can't
+things todo move <title_or_id> --to "Sprint 42" --heading "In Review"
+```
+
 ### Complete, cancel, delete
 
 `--note` (or `--note-file PATH|-`) adds how it went as a paragraph of the notes, and `--completed-at` (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, RFC3339 or `yesterday`; a day alone means 12:00) files it on the day it was really done. With either, one JXA script sets the notes, status and date; `--dry-run` prints it. `project complete` and `project cancel` take the same flags.
@@ -395,6 +402,11 @@ Example — create a project with headings and todos in one shot:
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
+| `list_tags` | Every tag: id, name and parent |
+| `schedule_todo(id, when?, deadline?)` | Changes when it starts (`today`, `evening`, `tomorrow`, `anytime`, `someday`, `YYYY-MM-DD`, with `@HH:MM` for a reminder) and its deadline (`""` removes it) |
+| `move_todo(id, to, heading?)` | Moves it to the Inbox (through AppleScript, so the MCP host needs Automation access to Things) or to a project or area, optionally under a heading |
+| `cancel_todo(id)` | Cancels it |
+| `change_tags(id, add?, remove?)` | Adds and removes tags in one write; fails without writing if a tag to add doesn't exist |
 | `complete_todo(id, note?, completed_at?)` | Ticks it off; `note` adds how it went as a paragraph, and `completed_at` files it on the day it was really done, in one write |
 | `list_logbook(horizon? \| since? \| until?, project?, area?, tag?, status?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
@@ -418,7 +430,7 @@ The app that starts the server needs access to Things' data: allow it under **Sy
 
 ### The work-things-project skill
 
-`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. It moves each to-do through four tags, Ready, Working, Question and Review, which must exist in Things first, because `add_tag` only adds existing tags:
+`skills/work-things-project` works through a Things project's to-dos tagged Ready, using these tools. It moves each to-do through four tags, Ready, Working, Question and Review, with `change_tags`, so they must exist in Things first:
 
 ```bash
 things tag add Ready

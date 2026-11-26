@@ -32,6 +32,20 @@ func newFake(todos ...things.Todo) *fakeThings {
 	return f
 }
 
+// run applies the one AppleScript the server sends: a move to the Inbox.
+func (f *fakeThings) run(s things.AppleScript) error {
+	f.opened = append(f.opened, string(s))
+	if f.ignore {
+		return nil
+	}
+	for id, t := range f.todos {
+		if strings.Contains(string(s), `to do id "`+id+`" to list id "TMInboxListSource"`) {
+			t.ProjectID, t.ProjectName, t.AreaID, t.AreaName, t.HeadingID, t.HeadingName, t.Start = "", "", "", "", "", "", "inbox"
+		}
+	}
+	return nil
+}
+
 func (f *fakeThings) open(raw string) error {
 	f.opened = append(f.opened, raw)
 	if f.ignore {
@@ -68,6 +82,16 @@ func (f *fakeThings) open(raw string) error {
 		if add := q.Get("add-tags"); add != "" {
 			t.TagNames = strings.Trim(t.TagNames+","+add, ",")
 		}
+		if q.Get("canceled") == "true" {
+			t.Status = things.StatusCanceled
+		}
+		if id := q.Get("list-id"); id != "" {
+			t.ProjectID, t.ProjectName, t.Start = id, "Work", "anytime"
+			t.HeadingName = q.Get("heading")
+		}
+		if d, err := time.ParseInLocation("2006-01-02", q.Get("deadline"), time.Local); err == nil {
+			t.DueDate = &d
+		}
 		if q.Get("completed") == "true" {
 			t.Status = things.StatusCompleted
 			now := time.Now()
@@ -88,6 +112,7 @@ func (f *fakeThings) open(raw string) error {
 				Canceled       bool     `json:"canceled"`
 				CompletionDate string   `json:"completion-date"`
 				Deadline       string   `json:"deadline"`
+				When           string   `json:"when"`
 				Checklist      *[]struct {
 					Attributes struct {
 						Title     string `json:"title"`
@@ -143,6 +168,17 @@ func (f *fakeThings) open(raw string) error {
 			}
 			if d, err := time.ParseInLocation("2006-01-02", c.Attributes.Deadline, time.Local); err == nil {
 				t.DueDate = &d
+			}
+			if w, reminder, _ := strings.Cut(c.Attributes.When, "@"); w != "" {
+				t.Reminder = reminder
+				switch w {
+				case "anytime", "someday":
+					t.ActivationDate, t.Start = nil, w
+				default:
+					if d, err := time.ParseInLocation("2006-01-02", w, time.Local); err == nil {
+						t.ActivationDate, t.Start = &d, "anytime"
+					}
+				}
 			}
 			if c.Attributes.Checklist == nil {
 				continue // the write left the checklist alone
@@ -279,6 +315,7 @@ func connect(t *testing.T, f *fakeThings) *mcp.ClientSession {
 	srv := New(Options{
 		Store:     f,
 		Open:      f.open,
+		RunScript: f.run,
 		AuthToken: func() (string, error) { return "token", nil },
 		Version:   "test",
 		Timeout:   100 * time.Millisecond,
@@ -324,7 +361,7 @@ func TestListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	want := "add_tag append_note complete_todo get_todo list_areas list_logbook list_projects list_todos remove_tag write_todo"
+	want := "add_tag append_note cancel_todo change_tags complete_todo get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
 	slices.Sort(names)
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("tools = %s, want %s", got, want)
@@ -799,5 +836,71 @@ func TestAppendNoteWritesEvenWhenTheNotesEndWithIt(t *testing.T) {
 	}
 	if got := f.todos["a"].Notes; got != "Tests still fail\n\nfail" {
 		t.Errorf("notes = %q", got)
+	}
+}
+
+func TestListTags(t *testing.T) {
+	text, isErr := call(t, connect(t, newFake()), "list_tags", nil)
+	if isErr || !strings.Contains(text, `"name":"Ready"`) || !strings.Contains(text, `"id":"tag-Ready"`) {
+		t.Errorf("list_tags = %s", text)
+	}
+}
+
+func TestScheduleTodo(t *testing.T) {
+	due := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, Start: "anytime", DueDate: &due})
+	cs := connect(t, f)
+	text, isErr := call(t, cs, "schedule_todo", map[string]any{"id": "a", "when": "2026-12-03@09:30"})
+	if isErr || f.todos["a"].Reminder != "09:30" || !strings.Contains(text, "when: 2026-12-03") {
+		t.Errorf("date@reminder: %s", text)
+	}
+	if text, isErr := call(t, cs, "schedule_todo", map[string]any{"id": "a", "when": "someday"}); isErr || f.todos["a"].Start != "someday" {
+		t.Errorf("someday: %s", text)
+	}
+	text, isErr = call(t, cs, "schedule_todo", map[string]any{"id": "a", "deadline": ""})
+	if isErr || f.todos["a"].DueDate != nil || !strings.HasSuffix(f.opened[len(f.opened)-1], "deadline=&id=a") {
+		t.Errorf("clear deadline: %s %v", text, f.opened)
+	}
+	f.ignore = true
+	if text, isErr := call(t, cs, "schedule_todo", map[string]any{"id": "a", "when": "2026-12-09"}); !isErr || !strings.Contains(text, "repeating") {
+		t.Errorf("unapplied: %s", text)
+	}
+}
+
+func TestMoveTodo(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, Start: "anytime", ProjectID: "p1", ProjectName: "Work", HeadingID: "h", HeadingName: "H"})
+	cs := connect(t, f)
+	if text, isErr := call(t, cs, "move_todo", map[string]any{"id": "a", "to": "Inbox"}); isErr || f.todos["a"].ProjectID != "" || f.todos["a"].HeadingID != "" {
+		t.Errorf("to Inbox: %s", text)
+	}
+	if !strings.Contains(f.opened[0], "TMInboxListSource") {
+		t.Errorf("script = %v", f.opened)
+	}
+	text, isErr := call(t, cs, "move_todo", map[string]any{"id": "a", "to": "Work", "heading": "Later"})
+	if isErr || !strings.Contains(f.opened[1], "list-id=p1") || f.todos["a"].HeadingName != "Later" {
+		t.Errorf("to project: %s %v", text, f.opened)
+	}
+	if text, isErr := call(t, cs, "move_todo", map[string]any{"id": "a", "to": "Nowhere"}); !isErr {
+		t.Errorf("unknown list: %s", text)
+	}
+}
+
+func TestCancelTodo(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen})
+	if text, isErr := call(t, connect(t, f), "cancel_todo", map[string]any{"id": "a"}); isErr || f.todos["a"].Status != things.StatusCanceled {
+		t.Errorf("cancel: %s", text)
+	}
+}
+
+func TestChangeTags(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "A", Status: things.StatusOpen, TagNames: "Ready,Work"})
+	cs := connect(t, f)
+	text, isErr := call(t, cs, "change_tags", map[string]any{"id": "a", "add": []string{"Working"}, "remove": []string{"Ready"}})
+	if isErr || len(f.opened) != 1 || f.todos["a"].TagNames != "Work,Working" {
+		t.Errorf("change_tags: %s, opened %v, tags %q", text, f.opened, f.todos["a"].TagNames)
+	}
+	text, isErr = call(t, cs, "change_tags", map[string]any{"id": "a", "add": []string{"Nope"}, "remove": []string{"Work"}})
+	if !isErr || len(f.opened) != 1 || f.todos["a"].TagNames != "Work,Working" {
+		t.Errorf("unknown tag: %s, opened %v", text, f.opened)
 	}
 }

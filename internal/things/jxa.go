@@ -283,3 +283,9 @@ func escapeJS(s string) string {
 	s = strings.ReplaceAll(s, "\r", `\r`)
 	return s
 }
+
+// MoveTodoToInbox returns the AppleScript that moves a todo to the Inbox,
+// which the URL scheme can't do. It clears its project, area and heading.
+func MoveTodoToInbox(id string) AppleScript {
+	return AppleScript(fmt.Sprintf(`tell application "Things3" to move to do id "%s" to list id "TMInboxListSource"`, escapeJS(id)))
+}

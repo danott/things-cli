@@ -49,6 +49,9 @@ type Options struct {
 	Store     Store
 	Open      func(thingsURL string) error
 	AuthToken func() (string, error)
+	// RunScript runs AppleScript, for the one write the URL scheme lacks
+	// (moving a todo to the Inbox). It defaults to osascript.
+	RunScript func(things.AppleScript) error
 	Version   string
 	// How long to wait for Things to apply a write, and how often to look.
 	Timeout  time.Duration
@@ -107,7 +110,10 @@ every item a new id and re-dates the ticked ones. Leave out id to
 create a todo instead; a create honours status, completion-date (when it was
 finished: YYYY-MM-DD, RFC3339 or yesterday) and ticked items, to log work done
 without a todo. For small changes, append_note, add_tag, remove_tag and
-complete_todo change one thing and keep the rest.
+complete_todo change one thing and keep the rest, as do schedule_todo (when,
+with @HH:MM for a reminder, and deadline), move_todo (Inbox, a project or an
+area), cancel_todo and change_tags (add and remove tags in one write);
+list_tags lists the tags that exist.
 
 list_logbook returns what was finished over a horizon such as last-week or
 2026-10, as Markdown with each item's notes: that is where how it went lives.
@@ -129,6 +135,9 @@ func New(o Options) *mcp.Server {
 	}
 	if o.Interval == 0 {
 		o.Interval = 50 * time.Millisecond
+	}
+	if o.RunScript == nil {
+		o.RunScript = func(s things.AppleScript) error { return s.Run() }
 	}
 	if o.Now == nil {
 		o.Now = time.Now
@@ -206,6 +215,36 @@ func New(o Options) *mcp.Server {
 			"paragraph, and completed_at files it on the day it was really done, all in one write.",
 		Annotations: idempotent,
 	}, s.completeTodo)
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "list_tags",
+		Description: "Every Things tag: id, name and parent. add_tag and change_tags only add tags listed here.",
+		Annotations: read,
+	}, s.listTags)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "schedule_todo",
+		Description: "Changes when a todo starts and its deadline, leaving the rest. when is today, evening, tomorrow, " +
+			"anytime, someday or YYYY-MM-DD, with @HH:MM for a reminder (2026-12-01@09:00); deadline is YYYY-MM-DD, " +
+			"or \"\" to remove it. Things won't reschedule a repeating todo.",
+		Annotations: idempotent,
+	}, s.scheduleTodo)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "move_todo",
+		Description: "Moves a todo to the Inbox, or to a project or area (name or id), optionally under a heading " +
+			"of that project. Leaves the rest.",
+		Annotations: idempotent,
+	}, s.moveTodo)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "cancel_todo",
+		Description: "Marks a todo canceled. Like completing it, the todo goes to the Logbook; nothing is deleted.",
+		Annotations: idempotent,
+	}, s.cancelTodo)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "change_tags",
+		Description: "Adds and removes tags in one write, keeping the others: change_tags(id, add: [Working], remove: [Ready]). " +
+			"Fails without writing if a tag to add doesn't exist (list_tags).",
+		Annotations: idempotent,
+	}, s.changeTags)
 
 	return srv
 }
@@ -750,4 +789,179 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-time.After(d):
 		return nil
 	}
+}
+
+type tagsOut struct {
+	Tags []tagSummary `json:"tags"`
+}
+
+type tagSummary struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Parent string `json:"parent,omitempty"`
+}
+
+func (s *server) listTags(_ context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, tagsOut, error) {
+	tags, err := s.Store.ListTags()
+	if err != nil {
+		return nil, tagsOut{}, err
+	}
+	out := tagsOut{Tags: []tagSummary{}}
+	for _, t := range tags {
+		out.Tags = append(out.Tags, tagSummary{ID: t.ID, Name: t.Name, Parent: t.ParentTag})
+	}
+	return nil, out, nil
+}
+
+type scheduleIn struct {
+	ID       string  `json:"id" jsonschema:"the todo's id"`
+	When     *string `json:"when,omitempty" jsonschema:"today, evening, tomorrow, anytime, someday or YYYY-MM-DD, optionally @HH:MM for a reminder"`
+	Deadline *string `json:"deadline,omitempty" jsonschema:"YYYY-MM-DD, or empty to remove the deadline"`
+}
+
+func (s *server) scheduleTodo(ctx context.Context, _ *mcp.CallToolRequest, in scheduleIn) (*mcp.CallToolResult, any, error) {
+	if in.When == nil && in.Deadline == nil {
+		return nil, nil, errors.New("give when, deadline or both")
+	}
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	token, err := s.AuthToken()
+	if err != nil {
+		return nil, nil, err
+	}
+	var urls []*things.URLBuilder
+	var checks []things.Check
+	if in.When != nil && strings.TrimSpace(*in.When) != "" {
+		when := strings.TrimSpace(*in.When)
+		// JSON takes anytime, which the update URL doesn't.
+		payload, err := json.Marshal([]map[string]any{{"type": "to-do", "operation": "update", "id": current.ID,
+			"attributes": map[string]any{"when": when}}})
+		if err != nil {
+			return nil, nil, err
+		}
+		urls = append(urls, things.JSONCommand(string(payload), token, false))
+		checks = append(checks, things.ScheduleChecks(when, s.Now())...)
+	}
+	if in.Deadline != nil {
+		d := strings.TrimSpace(*in.Deadline)
+		b := things.NewURL("update").Set("id", current.ID).Set("auth-token", token)
+		if d == "" {
+			b.Clear("deadline")
+		} else {
+			b.Set("deadline", d)
+		}
+		urls = append(urls, b)
+		checks = append(checks, things.DeadlineCheck(d))
+	}
+	res, out, err := s.apply(ctx, current.ID, urls, checks)
+	if errors.Is(err, things.ErrNotApplied) {
+		err = fmt.Errorf("%w (Things won't reschedule a repeating todo)", err)
+	}
+	return res, out, err
+}
+
+type moveIn struct {
+	ID      string `json:"id" jsonschema:"the todo's id"`
+	To      string `json:"to" jsonschema:"Inbox, or a project or area's name or id"`
+	Heading string `json:"heading,omitempty" jsonschema:"a heading in that project"`
+}
+
+func (s *server) moveTodo(ctx context.Context, _ *mcp.CallToolRequest, in moveIn) (*mcp.CallToolResult, any, error) {
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	to := strings.TrimSpace(in.To)
+	if strings.EqualFold(to, "inbox") {
+		if in.Heading != "" {
+			return nil, nil, errors.New("the Inbox has no headings")
+		}
+		write := func() error { return s.RunScript(things.MoveTodoToInbox(current.ID)) }
+		t, note, err := s.applier().Update(ctx, current.ID, write, []things.Check{things.InboxCheck()})
+		if err != nil {
+			return nil, nil, err
+		}
+		return document(t, note), nil, nil
+	}
+	listID, err := s.resolveList(to)
+	if err != nil {
+		return nil, nil, err
+	}
+	o := things.UpdateTodoOptions{ListID: listID, Heading: strings.TrimSpace(in.Heading)}
+	return s.update(ctx, current, o, things.UpdateChecks(o, s.Now())...)
+}
+
+// resolveList returns the id of the project or area a name or id names.
+func (s *server) resolveList(nameOrID string) (string, error) {
+	if p, err := s.Store.GetProject(nameOrID); err == nil {
+		return p.ID, nil
+	}
+	a, err := s.Store.ResolveArea(nameOrID)
+	if err != nil {
+		return "", fmt.Errorf("no project or area named %q", nameOrID)
+	}
+	return a.ID, nil
+}
+
+func (s *server) cancelTodo(ctx context.Context, _ *mcp.CallToolRequest, in idInput) (*mcp.CallToolResult, any, error) {
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if current.Status == things.StatusCanceled {
+		return document(current, ""), nil, nil
+	}
+	o := things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusCanceled)}
+	return s.update(ctx, current, o, things.StatusCheck(things.StatusCanceled))
+}
+
+type changeTagsIn struct {
+	ID     string   `json:"id" jsonschema:"the todo's id"`
+	Add    []string `json:"add,omitempty" jsonschema:"tags to add; each must exist"`
+	Remove []string `json:"remove,omitempty" jsonschema:"tags to remove"`
+}
+
+func (s *server) changeTags(ctx context.Context, _ *mcp.CallToolRequest, in changeTagsIn) (*mcp.CallToolResult, any, error) {
+	current, err := s.Store.GetTodo(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var add []string
+	for _, t := range in.Add {
+		if t = strings.TrimSpace(t); t != "" {
+			add = append(add, t)
+		}
+	}
+	if err := things.CheckNames(s.Store, add, ""); err != nil {
+		return nil, nil, err
+	}
+	tags := splitTags(current.TagNames)
+	for _, r := range in.Remove {
+		r = strings.TrimSpace(r)
+		tags = slices.DeleteFunc(tags, func(t string) bool { return t == r })
+	}
+	for _, a := range add {
+		if !slices.Contains(tags, a) {
+			tags = append(tags, a)
+		}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	if slices.Equal(tags, splitTags(current.TagNames)) {
+		return document(current, ""), nil, nil
+	}
+	payload, err := json.Marshal([]map[string]any{{"type": "to-do", "operation": "update", "id": current.ID,
+		"attributes": map[string]any{"tags": tags}}})
+	if err != nil {
+		return nil, nil, err
+	}
+	token, err := s.AuthToken()
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.apply(ctx, current.ID, []*things.URLBuilder{things.JSONCommand(string(payload), token, false)},
+		[]things.Check{things.TagsCheck(tags)})
 }

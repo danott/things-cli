@@ -164,7 +164,8 @@ SELECT t.uuid, t.title, t.status, t.notes,
        COALESCE(p.title, hp.title), COALESCE(p.uuid, hp.uuid),
        a.title, a.uuid,
        GROUP_CONCAT(tag.title),
-       h.title, h.uuid
+       h.title, h.uuid,
+       t.start, t.reminderTime
 FROM TMTask t
 LEFT JOIN TMTask p ON t.project = p.uuid
 LEFT JOIN TMArea a ON t.area = a.uuid
@@ -203,11 +204,13 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 			tags         *string
 			headingName  *string
 			headingID    *string
+			start        *int64
+			reminderTime *int64
 		)
 		err := rows.Scan(&t.ID, &t.Name, &status, &t.Notes,
 			&startDate, &deadline, &creationDate, &modDate, &stopDate,
 			&todayIndex, &startBucket, &projectName, &projectID, &areaName, &areaID, &tags,
-			&headingName, &headingID)
+			&headingName, &headingID, &start, &reminderTime)
 		if err != nil {
 			return nil, fmt.Errorf("scan todo: %w", err)
 		}
@@ -247,6 +250,12 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 		}
 		if headingID != nil {
 			t.HeadingID = *headingID
+		}
+		if start != nil {
+			t.Start = startName(*start)
+		}
+		if reminderTime != nil {
+			t.Reminder = decodeReminder(*reminderTime)
 		}
 		todos = append(todos, t)
 	}
@@ -858,4 +867,25 @@ func (d *DB) TodosTitled(title string) ([]Todo, error) {
 	}
 	defer rows.Close()
 	return d.scanTodos(rows)
+}
+
+// startName names TMTask.start: 0 Inbox, 1 Anytime, 2 Someday.
+func startName(v int64) string {
+	switch v {
+	case 0:
+		return "inbox"
+	case 1:
+		return "anytime"
+	case 2:
+		return "someday"
+	}
+	return ""
+}
+
+// decodeReminder reads TMTask.reminderTime, a packed time of day, as HH:MM.
+func decodeReminder(v int64) string {
+	if v == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%02d", (v>>26)&0x1F, (v>>20)&0x3F)
 }
