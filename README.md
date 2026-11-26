@@ -187,7 +187,9 @@ things todo add --edit
 things todo add "File taxes" --edit         # pre-populates the title
 ```
 
-`--when` accepts: `today`, `tomorrow`, `evening`, `anytime`, `someday`, or `YYYY-MM-DD`.
+`--when` accepts `today`, `tomorrow`, `evening`, `anytime`, `someday` or `YYYY-MM-DD`, with `@HH:MM` added for a reminder (`--when today@18:00`). Things won't change `when` on a repeating todo.
+
+In the todo document, `when:` reads in Things' words: `today` or `evening` for an open todo dated today or earlier, the date for a later one, `anytime` or `someday`, and `@HH:MM` for a reminder. Blank means the Inbox (or a repeating template, which also shows `repeats: template`). Writing a document back, an unchanged `when:` sends nothing, and a blank one moves a dated todo to Anytime.
 
 #### Editor format
 

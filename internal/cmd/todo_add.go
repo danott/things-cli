@@ -82,7 +82,7 @@ func newTodoAddCmd() *cobra.Command {
 
 	cmd.Flags().BoolVar(&flagEdit, "edit", false, "open $EDITOR to compose the todo")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "notes for the todo")
-	cmd.Flags().StringVar(&opts.When, "when", "", "when to do it (today, tomorrow, evening, anytime, someday, or YYYY-MM-DD)")
+	cmd.Flags().StringVar(&opts.When, "when", "", "when to do it: today, tomorrow, evening, anytime, someday or YYYY-MM-DD; add @HH:MM for a reminder. Things won't change when on a repeating todo")
 	cmd.Flags().StringVar(&opts.Deadline, "deadline", "", "deadline (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&opts.Tags, "tags", "", "comma-separated tag names")
 	cmd.Flags().StringVar(&opts.ChecklistItems, "checklist-items", "", "newline-separated checklist items")

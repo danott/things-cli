@@ -135,7 +135,7 @@ or else the document's id:. Either way only what changed is sent.`,
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "replace notes")
 	cmd.Flags().StringVar(&opts.AppendNotes, "append-notes", "", "append a paragraph to the notes, after a blank line")
 	cmd.Flags().StringVar(&opts.PrependNotes, "prepend-notes", "", "prepend to notes")
-	cmd.Flags().StringVar(&opts.When, "when", "", "when to do it")
+	cmd.Flags().StringVar(&opts.When, "when", "", "when to do it: today, tomorrow, evening, anytime, someday or YYYY-MM-DD; add @HH:MM for a reminder. Things won't change when on a repeating todo")
 	cmd.Flags().StringVar(&opts.Deadline, "deadline", "", "deadline (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&opts.Tags, "tags", "", "replace all tags (comma-separated)")
 	cmd.Flags().StringVar(&opts.AddTags, "add-tags", "", "add tags without removing existing (comma-separated)")

@@ -165,7 +165,9 @@ SELECT t.uuid, t.title, t.status, t.notes,
        a.title, a.uuid,
        GROUP_CONCAT(tag.title),
        h.title, h.uuid,
-       t.start, t.reminderTime
+       t.start, t.reminderTime,
+       CASE WHEN t.rt1_recurrenceRule IS NOT NULL THEN 'template'
+            WHEN t.rt1_repeatingTemplate IS NOT NULL THEN 'instance' ELSE '' END
 FROM TMTask t
 LEFT JOIN TMTask p ON t.project = p.uuid
 LEFT JOIN TMArea a ON t.area = a.uuid
@@ -206,11 +208,12 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 			headingID    *string
 			start        *int64
 			reminderTime *int64
+			repeats      string
 		)
 		err := rows.Scan(&t.ID, &t.Name, &status, &t.Notes,
 			&startDate, &deadline, &creationDate, &modDate, &stopDate,
 			&todayIndex, &startBucket, &projectName, &projectID, &areaName, &areaID, &tags,
-			&headingName, &headingID, &start, &reminderTime)
+			&headingName, &headingID, &start, &reminderTime, &repeats)
 		if err != nil {
 			return nil, fmt.Errorf("scan todo: %w", err)
 		}
@@ -256,6 +259,11 @@ func (d *DB) scanTodos(rows *sql.Rows) ([]Todo, error) {
 		}
 		if reminderTime != nil {
 			t.Reminder = decodeReminder(*reminderTime)
+		}
+		t.Repeats = repeats
+		// Things stores "deadline on each repeat" as 4001-01-01.
+		if t.DueDate != nil && t.DueDate.Year() >= 4000 {
+			t.DueDate = nil
 		}
 		todos = append(todos, t)
 	}

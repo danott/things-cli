@@ -33,6 +33,7 @@ type Todo struct {
 	AreaName         string          `json:"areaName,omitempty"`
 	Start            string          `json:"start,omitempty"`       // inbox, anytime or someday (TMTask.start)
 	Reminder         string          `json:"reminder,omitempty"`    // HH:MM
+	Repeats          string          `json:"repeats,omitempty"`     // template or instance
 	StartBucket      int             `json:"startBucket,omitempty"` // 0=morning, 1=evening; completed todos and other views keep it too
 	HeadingID        string          `json:"headingID,omitempty"`
 	HeadingName      string          `json:"headingName,omitempty"`

@@ -66,14 +66,14 @@ A todo is a Markdown document:
     ---
     id: <id>
     status: open | completed | canceled
-    when: YYYY-MM-DD, today, evening, tomorrow, anytime or someday (blank: no start date)
+    when: today, evening, tomorrow, anytime, someday or YYYY-MM-DD, @HH:MM for a reminder (blank: Inbox)
     deadline: YYYY-MM-DD (blank: none) (blank: none)
     tags: Tag One, Tag Two
     list: <project or area name>
     heading: <heading within that project>
+    repeats: template or instance
     project-id: <id>
     area-id: <id>
-    start-bucket: evening
     created: <RFC 3339 time>
     modified: <RFC 3339 time>
     completed: <RFC 3339 time>
@@ -92,7 +92,8 @@ A notes line that would read as a checklist item is escaped with a backslash,
 as in \- [ ] not a checklist item.
 
 The lines after heading are for reading, printed only when set, and ignored on
-write; list-id and heading-id may replace list and heading. get_todo returns
+write; list-id and heading-id may replace list and heading. Things won't
+change when on a repeating todo. get_todo returns
 one; write_todo takes one. To change a todo, get it, edit the document, and
 write the whole thing back. Only what differs from the todo is sent, so an
 unedited document changes nothing; notes or checklist lines you delete are
@@ -270,9 +271,7 @@ func summarize(t things.Todo) todoSummary {
 		ID: t.ID, Name: t.Name, Status: string(t.Status), Tags: splitTags(t.TagNames),
 		Project: t.ProjectName, Area: t.AreaName, Heading: t.HeadingName,
 	}
-	if t.ActivationDate != nil {
-		s.When = t.ActivationDate.Format("2006-01-02")
-	}
+	s.When = things.WhenString(&t)
 	if t.DueDate != nil {
 		s.Deadline = t.DueDate.Format("2006-01-02")
 	}

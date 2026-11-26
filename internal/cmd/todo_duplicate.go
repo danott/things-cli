@@ -59,7 +59,7 @@ func newTodoDuplicateCmd() *cobra.Command {
 	addNoWaitFlag(cmd, &noWait)
 	cmd.Flags().StringVar(&opts.Title, "title", "", "title for the copy")
 	cmd.Flags().StringVar(&opts.Notes, "notes", "", "notes for the copy")
-	cmd.Flags().StringVar(&opts.When, "when", "", "when for the copy")
+	cmd.Flags().StringVar(&opts.When, "when", "", "when for the copy: today, tomorrow, evening, anytime, someday or YYYY-MM-DD; add @HH:MM for a reminder. Things won't change when on a repeating todo")
 	cmd.Flags().StringVar(&opts.Deadline, "deadline", "", "deadline for the copy (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&opts.Tags, "tags", "", "tags for the copy (comma-separated)")
 	cmd.Flags().StringVar(&opts.List, "list", "", "move copy to project or area by name")

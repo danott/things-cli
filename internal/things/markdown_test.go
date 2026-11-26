@@ -153,7 +153,7 @@ func TestMatchingIDsCountAsUnchanged(t *testing.T) {
 
 func TestChangedWhenIsSent(t *testing.T) {
 	td := headingTodo()
-	doc := strings.Replace(TodoToMarkdown(td), "when: 2026-11-23", "when: 2026-11-30", 1)
+	doc := strings.Replace(TodoToMarkdown(td), "when: today", "when: 2026-11-30", 1)
 	if attrs := updateAttrs(t, doc, td); attrs["when"] != "2026-11-30" {
 		t.Errorf("when = %v", attrs["when"])
 	}
@@ -187,7 +187,7 @@ func TestFullDocumentRoundTripsUnchanged(t *testing.T) {
 	td.ChecklistItems[0].ID, td.ChecklistItems[1].ID = "c1", "c2"
 
 	doc := TodoToMarkdown(td)
-	for _, want := range []string{"project-id: proj1\n", "area-id: area1\n", "start-bucket: evening\n", "created: 2026-11-20T09:00:00", "completed: 2026-11-20T09:00:00"} {
+	for _, want := range []string{"project-id: proj1\n", "area-id: area1\n", "when: evening\n", "created: 2026-11-20T09:00:00", "completed: 2026-11-20T09:00:00"} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("document lacks %q:\n%s", want, doc)
 		}
@@ -341,5 +341,61 @@ func TestDiffTodo(t *testing.T) {
 	c, _, _ = DiffTodo(td, "---\nid: a\n---\n\n# A\n")
 	if !c.Empty() {
 		t.Errorf("missing keys changed %+v", c)
+	}
+}
+
+func TestWhenString(t *testing.T) {
+	past := time.Now().AddDate(0, 0, -2)
+	future := time.Date(2099, 1, 2, 0, 0, 0, 0, time.Local)
+	cases := []struct {
+		name string
+		todo Todo
+		want string
+	}{
+		{"inbox", Todo{Status: StatusOpen, Start: "inbox"}, ""},
+		{"anytime", Todo{Status: StatusOpen, Start: "anytime"}, "anytime"},
+		{"someday", Todo{Status: StatusOpen, Start: "someday"}, "someday"},
+		{"template", Todo{Status: StatusOpen, Start: "someday", Repeats: "template"}, ""},
+		{"today, overdue", Todo{Status: StatusOpen, Start: "anytime", ActivationDate: &past}, "today"},
+		{"evening", Todo{Status: StatusOpen, Start: "anytime", ActivationDate: &past, StartBucket: StartBucketEvening}, "evening"},
+		{"future with reminder", Todo{Status: StatusOpen, ActivationDate: &future, Reminder: "09:30"}, "2099-01-02@09:30"},
+		{"finished, dated", Todo{Status: StatusCompleted, ActivationDate: &past}, past.Format("2006-01-02")},
+		{"finished, undated", Todo{Status: StatusCanceled, Start: "anytime"}, ""},
+	}
+	for _, c := range cases {
+		if got := WhenString(&c.todo); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestUnchangedWhenWordsSendNothing(t *testing.T) {
+	past := time.Now().AddDate(0, 0, -1)
+	future := time.Date(2099, 1, 2, 0, 0, 0, 0, time.Local)
+	for name, td := range map[string]*Todo{
+		"evening":  {ID: "a", Name: "A", Status: StatusOpen, Start: "anytime", ActivationDate: &past, StartBucket: StartBucketEvening},
+		"anytime":  {ID: "a", Name: "A", Status: StatusOpen, Start: "anytime"},
+		"someday":  {ID: "a", Name: "A", Status: StatusOpen, Start: "someday"},
+		"reminder": {ID: "a", Name: "A", Status: StatusOpen, Start: "anytime", ActivationDate: &future, Reminder: "20:00"},
+		"template": {ID: "a", Name: "A", Status: StatusOpen, Start: "someday", Repeats: "template"},
+	} {
+		if attrs := updateAttrs(t, TodoToMarkdown(td), td); len(attrs) != 0 {
+			t.Errorf("%s: unedited document sends %v", name, attrs)
+		}
+	}
+}
+
+func TestDecodeReminder(t *testing.T) {
+	for v, want := range map[int64]string{9<<26 | 30<<20: "09:30", 20 << 26: "20:00", 0: ""} {
+		if got := decodeReminder(v); got != want {
+			t.Errorf("decodeReminder(%d) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+func TestTemplateDocument(t *testing.T) {
+	doc := TodoToMarkdown(&Todo{ID: "r", Name: "Weekly", Status: StatusOpen, Start: "someday", Repeats: "template"})
+	if !strings.Contains(doc, "repeats: template\n") || !strings.Contains(doc, "when: \n") || strings.Contains(doc, "someday") {
+		t.Errorf("template document:\n%s", doc)
 	}
 }

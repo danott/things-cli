@@ -21,16 +21,12 @@ func TodoToMarkdown(t *Todo) string {
 	var b strings.Builder
 
 	// Frontmatter — always emit all fields so the editor shows what's editable
-	when := ""
-	if t.ActivationDate != nil {
-		when = t.ActivationDate.Format("2006-01-02")
-	}
 	deadline := ""
 	if t.DueDate != nil {
 		deadline = t.DueDate.Format("2006-01-02")
 	}
 	fmt.Fprintf(&b, "---\nid: %s\nstatus: %s\nwhen: %s\ndeadline: %s\ntags: %s\nlist: %s\nheading: %s\n",
-		t.ID, t.Status, when, deadline, t.TagNames, todoListName(t), t.HeadingName)
+		t.ID, t.Status, WhenString(t), deadline, t.TagNames, todoListName(t), t.HeadingName)
 	// Read-only lines, printed when set. The parsers skip keys they don't
 	// know, so writing the document back ignores them. list-id and
 	// heading-id are left out on purpose: they'd win over an edited name.
@@ -45,13 +41,9 @@ func TodoToMarkdown(t *Todo) string {
 		}
 		return t.Format(time.RFC3339)
 	}
+	readOnly("repeats", t.Repeats)
 	readOnly("project-id", t.ProjectID)
 	readOnly("area-id", t.AreaID)
-	if t.StartBucket == StartBucketEvening {
-		readOnly("start-bucket", "evening")
-	} else if t.StartBucket == StartBucketMorning && t.ActivationDate != nil {
-		readOnly("start-bucket", "morning")
-	}
 	readOnly("created", stamp(t.CreationDate))
 	readOnly("modified", stamp(t.ModificationDate))
 	readOnly("completed", stamp(t.CompletionDate))
@@ -125,7 +117,8 @@ func BlankTodoMarkdown(title string) string {
 //     heading differs from where the todo is now, and then all of it is
 //     sent so Things resolves the heading within the target project.
 func OmitUnchangedTodoFields(opts *UpdateTodoOptions, current *Todo) {
-	if current.ActivationDate != nil && opts.When == current.ActivationDate.Format("2006-01-02") {
+	if opts.When != "" && (opts.When == WhenString(current) ||
+		(current.ActivationDate != nil && opts.When == current.ActivationDate.Format("2006-01-02"))) {
 		opts.When = ""
 	}
 
@@ -499,4 +492,43 @@ func parseStatus(val string) (*Status, error) {
 		return StatusPtr(StatusCanceled), nil
 	}
 	return nil, fmt.Errorf("status %q must be open, completed or canceled", val)
+}
+
+// WhenString is a todo's when in Things' own words, as the document prints
+// it: today or evening for an open todo dated today or earlier, the date for
+// a later one, anytime or someday for one without a date, and blank for the
+// Inbox and repeating templates. A finished todo shows its date, if any. A
+// reminder follows as @HH:MM.
+//
+// Writing a document back: a when equal to this is unchanged, and sends
+// nothing; a blank when on a dated todo moves it to Anytime.
+func WhenString(t *Todo) string {
+	if t.Repeats == "template" {
+		return ""
+	}
+	var when string
+	switch {
+	case t.ActivationDate != nil && t.Status == StatusOpen && !t.ActivationDate.After(today()):
+		when = "today"
+		if t.StartBucket == StartBucketEvening {
+			when = "evening"
+		}
+	case t.ActivationDate != nil:
+		when = t.ActivationDate.Format("2006-01-02")
+	case t.Status != StatusOpen:
+		return ""
+	case t.Start == "anytime" || t.Start == "someday":
+		return t.Start
+	default:
+		return ""
+	}
+	if t.Reminder != "" {
+		when += "@" + t.Reminder
+	}
+	return when
+}
+
+func today() time.Time {
+	now := time.Now()
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 }
