@@ -26,7 +26,7 @@ Three write/read paths, chosen deliberately:
 - **JXA** (`osascript -l JavaScript`): only the integration tests use it, as ground truth for the SQLite reads (`jxa.go` readers, `jxa_scripts.go`).
 - **SQLite** (read-only, `~7ms`): all reads. Never written to. The database lives in `~/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac`. Built in `internal/things/db.go`.
 
-**Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Managed in `internal/things/auth.go`.
+**Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain > the Things database (`TMSettings.uriSchemeAuthenticationToken`), so most setups need no step. Managed in `internal/things/auth.go`.
 
 **Logbook horizons** (`last-week`, `30d`, `2026-10`, …) resolve in `internal/things/horizon.go` to half-open ranges of local days; the week start comes from the user's calendar (`calendar_darwin.go`).
 

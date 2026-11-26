@@ -28,6 +28,11 @@ func OpenDB() (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return openDBAt(path)
+}
+
+// openDBAt opens the database at path, read-only.
+func openDBAt(path string) (*DB, error) {
 	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?mode=ro", path))
 	if err != nil {
 		return nil, fmt.Errorf("open things db: %w", err)
@@ -842,4 +847,22 @@ func (d *DB) ListTags() ([]Tag, error) {
 		tags = append(tags, t)
 	}
 	return tags, rows.Err()
+}
+
+// AuthToken is the URL scheme's auth token as Things stores it
+// (TMSettings.uriSchemeAuthenticationToken), or "" when there is none or the
+// column doesn't exist in this version of Things.
+func (d *DB) AuthToken() (string, error) {
+	var token *string
+	err := d.db.QueryRow(`SELECT uriSchemeAuthenticationToken FROM TMSettings LIMIT 1`).Scan(&token)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "no such column") {
+			return "", nil
+		}
+		return "", fmt.Errorf("read auth token: %w", err)
+	}
+	if token == nil {
+		return "", nil
+	}
+	return strings.TrimSpace(*token), nil
 }

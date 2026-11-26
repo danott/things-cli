@@ -16,20 +16,14 @@ The SQLite driver needs CGO, so install the Xcode Command Line Tools first (`xco
 
 ## Auth token
 
-Some commands (`todo update`, `todo duplicate`, `todo incomplete`, `project update`, `json` with updates, and the writes `things mcp` makes) require a Things auth token. Find yours in **Things > Settings > General > Enable Things URLs > Manage**.
+Some commands (`todo update`, `todo duplicate`, `todo incomplete`, `todo note`, `project update`, `json` with updates, and the writes `things mcp` makes) require a Things auth token. Most setups need no step at all: with **Things > Settings > General > Enable Things URLs** turned on, things-cli reads the token from the Things database.
 
-Store it once in macOS Keychain:
-
-```bash
-things auth set
-```
-
-Or pass it per-command with `--auth-token`, or set the `THINGS_AUTH_TOKEN` environment variable. Priority: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > Keychain.
-
-Check current status:
+To override it, store one in the macOS Keychain (typing is hidden on a terminal; `pbpaste | things auth set` works too), pass `--auth-token`, or set `THINGS_AUTH_TOKEN`. Priority: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > Keychain > Things database.
 
 ```bash
-things auth
+things auth          # where the token comes from (never prints it), and warnings
+things auth set      # store one in the Keychain
+things auth delete   # remove it, e.g. when `things auth` says it's stale
 ```
 
 ## Global flags
@@ -458,4 +452,4 @@ things completion zsh > "${fpath[1]}/_things"
 
 - **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript (`osascript -e`) fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel and log completed. JXA is only used by the integration tests.
 - **Reads**: SQLite database (read-only, ~7ms) — primary read path. Never written to.
-- **Auth token**: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain. Never stored in dotfiles.
+- **Auth token**: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain > the Things database. Never stored in dotfiles.

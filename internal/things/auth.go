@@ -14,22 +14,66 @@ const (
 	envVarName      = "THINGS_AUTH_TOKEN"
 )
 
+// Where an auth token came from.
+const (
+	TokenFromFlag     = "the --auth-token flag"
+	TokenFromEnv      = "the " + envVarName + " environment variable"
+	TokenFromKeychain = "the macOS Keychain"
+	TokenFromThings   = "the Things database"
+)
+
 // ResolveAuthToken returns the auth token using the priority order:
 // 1. Explicit token (from --auth-token flag)
 // 2. THINGS_AUTH_TOKEN environment variable
 // 3. macOS Keychain
+// 4. The Things database, where Things keeps the token it checks
 func ResolveAuthToken(explicit string) (string, error) {
+	token, _, err := ResolveAuthTokenSource(explicit)
+	return token, err
+}
+
+// ResolveAuthTokenSource is ResolveAuthToken, also saying where the token
+// came from.
+func ResolveAuthTokenSource(explicit string) (token, source string, err error) {
 	if explicit != "" {
-		return explicit, nil
+		return explicit, TokenFromFlag, nil
 	}
 	if token := os.Getenv(envVarName); token != "" {
-		return token, nil
+		return token, TokenFromEnv, nil
 	}
-	token, err := KeychainGet()
+	if token, err := KeychainGet(); err == nil && token != "" {
+		return token, TokenFromKeychain, nil
+	}
+	if token := databaseToken(); token != "" {
+		return token, TokenFromThings, nil
+	}
+	return "", "", fmt.Errorf("no auth token found. Turn on Things > Settings > General > Enable Things URLs, or run: things auth set")
+}
+
+// databaseToken reads the token from the Things database, or "".
+func databaseToken() string {
+	db, err := OpenDB()
 	if err != nil {
-		return "", fmt.Errorf("no auth token found. Set THINGS_AUTH_TOKEN or run: things auth set")
+		return ""
 	}
-	return token, nil
+	defer db.Close()
+	token, _ := db.AuthToken()
+	return token
+}
+
+// URLSchemeEnabled reports Things' "Enable Things URLs" setting; ok is false
+// when it can't be read.
+func URLSchemeEnabled() (enabled, ok bool) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false, false
+	}
+	plist := home + "/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac/Library/Preferences/JLMPQHK86H.com.culturedcode.ThingsMac.plist"
+	out, err := exec.Command("plutil", "-extract", "uriSchemeEnabled", "raw", plist).Output()
+	if err != nil {
+		return false, false
+	}
+	return strings.TrimSpace(string(out)) == "true", true
 }
 
 // KeychainGet retrieves the auth token from macOS Keychain.
@@ -72,13 +116,27 @@ func KeychainDelete() error {
 	return cmd.Run()
 }
 
-// AuthStatus returns a human-readable string describing the auth token status.
+// AuthStatus describes where the auth token comes from, without printing
+// it, and warns about a stale Keychain copy or Things URLs being off.
 func AuthStatus() string {
-	if token := os.Getenv(envVarName); token != "" {
-		return fmt.Sprintf("Auth token: set via %s environment variable", envVarName)
+	var lines []string
+	_, source, err := ResolveAuthTokenSource("")
+	if err != nil {
+		lines = append(lines, "Auth token: not found",
+			"",
+			"Turn on Things > Settings > General > Enable Things URLs; things-cli reads the token from the Things database.",
+			"Or store one with `things auth set`, or set "+envVarName+".")
+	} else {
+		lines = append(lines, "Auth token: read from "+source)
 	}
-	if _, err := KeychainGet(); err == nil {
-		return "Auth token: stored in macOS Keychain"
+	kc, kcErr := KeychainGet()
+	if dbToken := databaseToken(); kcErr == nil && kc != "" && dbToken != "" && kc != dbToken {
+		lines = append(lines, "",
+			"Warning: the token in the macOS Keychain differs from the one Things has, so it's probably stale.",
+			"Run `things auth delete` to use the one from the Things database.")
 	}
-	return "Auth token: not configured\n\nTo set up:\n  things auth set\n\nOr set the THINGS_AUTH_TOKEN environment variable.\n\nFind your token in Things > Settings > General > Enable Things URLs > Manage"
+	if enabled, ok := URLSchemeEnabled(); ok && !enabled {
+		lines = append(lines, "", "Warning: Things URLs are turned off (Things > Settings > General > Enable Things URLs), so writes won't apply.")
+	}
+	return strings.Join(lines, "\n")
 }
