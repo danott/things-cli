@@ -603,18 +603,6 @@ func (d *DB) ListChecklistItems(todoID string) ([]ChecklistItem, error) {
 	return items, rows.Err()
 }
 
-// SearchTodos returns open todos matching a query against title and notes.
-func (d *DB) SearchTodos(query string) ([]Todo, error) {
-	like := "%" + query + "%"
-	q := todosQuery + " AND t.status = 0 AND (t.title LIKE ? OR t.notes LIKE ?) GROUP BY t.uuid ORDER BY t.userModificationDate DESC LIMIT 50"
-	rows, err := d.db.Query(q, like, like)
-	if err != nil {
-		return nil, fmt.Errorf("search todos: %w", err)
-	}
-	defer rows.Close()
-	return d.scanTodos(rows)
-}
-
 // ListTags returns all tags.
 func (d *DB) ListTags() ([]Tag, error) {
 	rows, err := d.db.Query(`

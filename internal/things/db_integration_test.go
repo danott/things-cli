@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 )
@@ -65,7 +64,7 @@ func TestLogbookMatchesGUI(t *testing.T) {
 	}
 	defer db.Close()
 
-	dbTodos, err := db.ListTodos("logbook")
+	dbTodos, err := db.ListLogbook(LogbookOptions{})
 	if err != nil {
 		t.Fatalf("db logbook: %v", err)
 	}
@@ -571,39 +570,6 @@ func TestTagTodosMatchGUI(t *testing.T) {
 		}
 	}
 	t.Logf("tag %q: %d todos", name, len(dbTodos))
-}
-
-func TestSearchTodosStructure(t *testing.T) {
-	// No JXA search equivalent; verify structural properties of results.
-	db, err := OpenDB()
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	defer db.Close()
-
-	// Derive a search term from the first inbox todo title.
-	todos, err := db.ListTodos("inbox")
-	if err != nil || len(todos) == 0 {
-		t.Skip("inbox empty, cannot derive search term")
-	}
-	term := strings.Fields(todos[0].Name)[0]
-
-	results, err := db.SearchTodos(term)
-	if err != nil {
-		t.Fatalf("SearchTodos %q: %v", term, err)
-	}
-
-	termLower := strings.ToLower(term)
-	for _, todo := range results {
-		if todo.Status != StatusOpen {
-			t.Errorf("search result %q has status %s, want open", todo.Name, todo.Status)
-		}
-		if !strings.Contains(strings.ToLower(todo.Name), termLower) &&
-			!strings.Contains(strings.ToLower(todo.Notes), termLower) {
-			t.Errorf("search result %q does not contain term %q in title or notes", todo.Name, term)
-		}
-	}
-	t.Logf("search %q: %d results", term, len(results))
 }
 
 func TestTagListMatchesGUI(t *testing.T) {

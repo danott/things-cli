@@ -384,14 +384,6 @@ func parseFrontmatterLine(line string) (key, val string, ok bool) {
 	return key, val, key != ""
 }
 
-// ParsedChecklistItemsFromMarkdown returns structured checklist items parsed
-// from a markdown document, preserving completion state.
-func ParsedChecklistItemsFromMarkdown(src string) []ParsedChecklistItem {
-	_, body := SplitFrontmatter(src)
-	_, _, items := parseBody(body)
-	return items
-}
-
 // ChecklistItemsString converts parsed checklist items to the newline-separated
 // string expected by the URL scheme (completion state is discarded).
 func ChecklistItemsString(items []ParsedChecklistItem) string {

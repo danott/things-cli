@@ -20,7 +20,7 @@ type TodoQuery struct {
 }
 
 // ListViews are the views a TodoQuery takes.
-var ListViews = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
+var ListViews = []string{"inbox", "today", "upcoming", "anytime", "someday", "trash",
 	"tomorrow", "today-morning", "today-evening"}
 
 // Validate checks the query names one scope.
@@ -123,8 +123,6 @@ func (d *DB) Todos(q TodoQuery) ([]Todo, error) {
 		tag = tagClause
 	}
 	switch q.View {
-	case "logbook":
-		query = todosQuery + " AND t.status IN (2, 3)" + tag + " GROUP BY t.uuid ORDER BY t.stopDate DESC LIMIT 50"
 	case "trash":
 		// Only todos deleted themselves, as Things' Trash lists them: todos
 		// in a trashed project stay inside it there.

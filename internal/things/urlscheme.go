@@ -294,20 +294,6 @@ func ShowItem(id string) *URLBuilder {
 	return b
 }
 
-// ShowList builds a things:///show URL for a built-in list.
-func ShowList(listID string) *URLBuilder {
-	b := NewURL("show")
-	b.Set("id", listID)
-	return b
-}
-
-// Search builds a things:///search URL.
-func Search(query string) *URLBuilder {
-	b := NewURL("search")
-	b.Set("query", query)
-	return b
-}
-
 // JSONCommand builds a things:///json URL.
 func JSONCommand(data, authToken string, reveal bool) *URLBuilder {
 	b := NewURL("json")

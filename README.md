@@ -477,6 +477,6 @@ things completion zsh > "${fpath[1]}/_things"
 
 ## Architecture
 
-- **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript (`osascript -e`) fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel and log completed. JXA is only used by the integration tests.
+- **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript (`osascript -e`) fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel and log completed. JXA sets the notes, status and date together for complete/cancel with `--note` or `--completed-at`, and is the integration tests' ground truth.
 - **Reads**: SQLite database (read-only, ~7ms) — primary read path. Never written to.
 - **Auth token**: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain > the Things database. Never stored in dotfiles.

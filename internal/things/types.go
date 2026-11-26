@@ -83,8 +83,3 @@ type Tag struct {
 	Name      string `json:"name"`
 	ParentTag string `json:"parentTag,omitempty"`
 }
-
-type List struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}

@@ -22,8 +22,8 @@ Keep `gofmt -l .` empty.
 Three write/read paths, chosen deliberately:
 
 - **URL scheme** (`things:///` via `open -g`): preferred write path. Fast, officially supported by Things. Built in `internal/things/urlscheme.go`.
-- **AppleScript** (`osascript -e`): fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel (no token needed) and log completed. Built in `internal/things/jxa.go`, where each builder returns the script so `--dry-run` prints exactly what runs.
-- **JXA** (`osascript -l JavaScript`): only the integration tests use it, as ground truth for the SQLite reads (`jxa.go` readers, `jxa_scripts.go`).
+- **AppleScript** (`osascript -e`): fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel (no token needed) and log completed. Built in `internal/things/applescript.go`, where each builder returns the script so `--dry-run` prints exactly what runs.
+- **JXA** (`osascript -l JavaScript`): one write, `todo/project complete|cancel --note/--completed-at` (`finish.go`), because it sets a date reliably; otherwise only the integration tests use it, as ground truth for the SQLite reads (`jxa_helpers_test.go`).
 - **SQLite** (read-only, `~7ms`): all reads. Never written to. The database lives in `~/Library/Group Containers/JLMPQHK86H.com.culturedcode.ThingsMac`. Built in `internal/things/db.go`.
 
 **Auth token** resolution order: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain > the Things database (`TMSettings.uriSchemeAuthenticationToken`), so most setups need no step. Managed in `internal/things/auth.go`.

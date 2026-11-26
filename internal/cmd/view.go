@@ -50,7 +50,7 @@ func newViewCmd(name string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				b := things.ShowList(showID)
+				b := things.ShowItem(showID)
 				if flagDryRun {
 					fmt.Println(b.Redacted())
 					return nil

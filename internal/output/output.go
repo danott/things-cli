@@ -255,25 +255,6 @@ func PrintTagsJSON(w io.Writer, tags []things.Tag) error {
 	return enc.Encode(tags)
 }
 
-// ViewNameToListName maps CLI view names to Things list names.
-func ViewNameToListName(view string) (string, error) {
-	mapping := map[string]string{
-		"inbox":    "Inbox",
-		"today":    "Today",
-		"upcoming": "Upcoming",
-		"anytime":  "Anytime",
-		"someday":  "Someday",
-		"logbook":  "Logbook",
-		"trash":    "Trash",
-		"tomorrow": "Tomorrow",
-	}
-	name, ok := mapping[strings.ToLower(view)]
-	if !ok {
-		return "", fmt.Errorf("unknown view: %s (valid: inbox, today, upcoming, anytime, someday, logbook, tomorrow)", view)
-	}
-	return name, nil
-}
-
 // ViewNameToShowID maps CLI view names to Things URL scheme show IDs.
 func ViewNameToShowID(view string) (string, error) {
 	mapping := map[string]string{
