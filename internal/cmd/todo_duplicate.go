@@ -36,7 +36,7 @@ func newTodoDuplicateCmd() *cobra.Command {
 			opts.Duplicate = true
 			b := things.UpdateTodo(original.ID, token, opts)
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			if err := things.CheckNames(db, splitComma(opts.Tags), opts.List); err != nil {

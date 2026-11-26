@@ -19,7 +19,7 @@ func settingsDB(t *testing.T, schema string, rows ...string) *DB {
 		}
 	}
 	raw.Close()
-	db, err := openDBAt(path)
+	db, err := OpenDBAt(path)
 	if err != nil {
 		t.Fatal(err)
 	}

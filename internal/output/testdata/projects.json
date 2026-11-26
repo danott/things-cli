@@ -1,0 +1,15 @@
+[
+  {
+    "id": "p1",
+    "name": "Kitchen",
+    "status": "open",
+    "notes": "The remodel.",
+    "areaName": "Home",
+    "tagNames": "Big"
+  },
+  {
+    "id": "p2",
+    "name": "Taxes",
+    "status": "completed"
+  }
+]

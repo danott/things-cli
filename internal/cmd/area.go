@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
@@ -40,18 +39,18 @@ func newAreaListCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintAreasJSON(os.Stdout, areas)
+				return output.PrintAreasJSON(stdout, areas)
 			}
 			if flagMarkdown {
-				output.PrintAreasMarkdown(os.Stdout, areas)
+				output.PrintAreasMarkdown(stdout, areas)
 				return nil
 			}
 
 			if len(areas) == 0 {
-				fmt.Fprintln(os.Stderr, "No areas.")
+				fmt.Fprintln(stderr, "No areas.")
 				return nil
 			}
-			output.PrintAreasText(os.Stdout, areas, verbose)
+			output.PrintAreasText(stdout, areas, verbose)
 			return nil
 		},
 	}

@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -78,15 +77,15 @@ func waitCreate(db *things.DB, title string, write func() error, checks []things
 // whole todo with --json or --md.
 func reportTodo(t *things.Todo, note string) error {
 	if note != "" {
-		fmt.Fprintln(os.Stderr, note)
+		fmt.Fprintln(stderr, note)
 	}
 	switch {
 	case flagJSON:
-		return output.PrintTodoJSON(os.Stdout, t)
+		return output.PrintTodoJSON(stdout, t)
 	case flagMarkdown:
-		output.PrintTodo(os.Stdout, t)
+		output.PrintTodo(stdout, t)
 	default:
-		fmt.Printf("%s  %s\n", t.ID, t.Name)
+		fmt.Fprintf(stdout, "%s  %s\n", t.ID, t.Name)
 	}
 	return nil
 }

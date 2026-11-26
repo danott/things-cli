@@ -1,0 +1,43 @@
+[
+  {
+    "id": "t1",
+    "name": "Buy tiles",
+    "status": "open",
+    "notes": "Grey, 20cm.",
+    "tagNames": "Errand",
+    "creationDate": "2026-11-20T09:30:00Z",
+    "projectID": "p1",
+    "projectName": "Kitchen",
+    "start": "anytime",
+    "headingID": "h1",
+    "headingName": "Tiles",
+    "checklistItems": [
+      {
+        "id": "c1",
+        "name": "Measure",
+        "status": "completed"
+      }
+    ]
+  },
+  {
+    "id": "t2",
+    "name": "Call plumber",
+    "status": "open",
+    "activationDate": "2099-01-02T00:00:00Z",
+    "creationDate": "2026-11-20T09:30:00Z",
+    "projectID": "p1",
+    "projectName": "Kitchen",
+    "start": "anytime",
+    "reminder": "09:00",
+    "headingID": "h1",
+    "headingName": "Tiles"
+  },
+  {
+    "id": "t3",
+    "name": "Old idea",
+    "status": "canceled",
+    "creationDate": "2026-11-20T09:30:00Z",
+    "cancellationDate": "2026-11-20T09:30:00Z",
+    "start": "someday"
+  }
+]

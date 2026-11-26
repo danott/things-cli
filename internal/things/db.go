@@ -28,11 +28,11 @@ func OpenDB() (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openDBAt(path)
+	return OpenDBAt(path)
 }
 
-// openDBAt opens the database at path, read-only.
-func openDBAt(path string) (*DB, error) {
+// OpenDBAt opens the database at path, read-only.
+func OpenDBAt(path string) (*DB, error) {
 	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?mode=ro", path))
 	if err != nil {
 		return nil, fmt.Errorf("open things db: %w", err)

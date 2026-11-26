@@ -75,7 +75,7 @@ time zone makes Things drop the whole payload, every item in it, silently.`,
 
 			b := things.JSONCommand(data, authToken, flagReveal)
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			return b.Open()

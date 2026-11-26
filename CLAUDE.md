@@ -87,4 +87,10 @@ Key details:
 
 ## Testing
 
+`go test ./...` needs no Things and no Keychain:
+
+- `internal/things/thingstest` builds a database from the real schema (`testdata/schema.sql`, regenerated with `sqlite3 -readonly "file:$DB?mode=ro" .schema | grep -v sqlite_sequence`). `thingstest.New(t)` gives an empty one; `Task`, `Area`, `Tag`, `TaskTag`, `ChecklistItem` and `LogCutoff` seed it with Things' defaults, and `thingstest.Days(n)` packs a date relative to today, since views read the clock. Open it with `things.OpenDBAt(f.Path)`. `internal/things/db_test.go` shows the pattern.
+- `internal/output` compares printers with golden files in `testdata/`; refresh them with `go test ./internal/output -update` and read the diff.
+- `internal/cmd/cmd_test.go` runs whole commands against a fixture, with stub `open`, `osascript`, `security` and `pgrep` on PATH that only log their arguments; assert on `h.calls()`. Commands print through `stdout`/`stderr` (the cobra command's writers), never `os.Stdout` or `fmt.Print`.
+
 Integration tests (`-tags=integration`) compare DB query results against JXA output to verify SQLite queries match what the Things GUI shows. They require Things 3 to be running.

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
@@ -54,18 +53,18 @@ func newTodoListCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintTodosJSON(os.Stdout, todos)
+				return output.PrintTodosJSON(stdout, todos)
 			}
 			if flagMarkdown {
-				output.PrintTodosMarkdown(os.Stdout, todos, output.ListOptions{Verbose: flagVerbose})
+				output.PrintTodosMarkdown(stdout, todos, output.ListOptions{Verbose: flagVerbose})
 				return nil
 			}
 
 			if len(todos) == 0 {
-				fmt.Fprintln(os.Stderr, "No todos.")
+				fmt.Fprintln(stderr, "No todos.")
 				return nil
 			}
-			output.PrintTodosText(os.Stdout, todos, output.ListOptions{Verbose: flagVerbose})
+			output.PrintTodosText(stdout, todos, output.ListOptions{Verbose: flagVerbose})
 			return nil
 		},
 	}

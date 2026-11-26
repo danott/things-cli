@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/danott/things-cli/internal/things"
@@ -83,7 +82,7 @@ func newTagDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return guardDelete(os.Stdout, tagSummary(tag.Name, u), things.DeleteTag(tag.ID), yes, flagDryRun)
+			return guardDelete(stdout, tagSummary(tag.Name, u), things.DeleteTag(tag.ID), yes, flagDryRun)
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "delete it")
@@ -110,7 +109,7 @@ func newAreaDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return guardDelete(os.Stdout, areaSummary(area.Name, u), things.DeleteArea(area.ID), yes, flagDryRun)
+			return guardDelete(stdout, areaSummary(area.Name, u), things.DeleteArea(area.ID), yes, flagDryRun)
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "delete it")

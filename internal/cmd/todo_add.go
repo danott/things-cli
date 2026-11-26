@@ -56,7 +56,7 @@ func newTodoAddCmd() *cobra.Command {
 				// Every add parameter is optional; Quick Entry opens empty.
 				b := things.AddTodo("", opts)
 				if flagDryRun {
-					fmt.Println(b.Redacted())
+					fmt.Fprintln(stdout, b.Redacted())
 					return nil
 				}
 				return b.Open()
@@ -120,7 +120,7 @@ func newTodoAddCmd() *cobra.Command {
 // noWait, waits for the new todo and prints it.
 func addTodo(b *things.URLBuilder, title string, opts things.AddTodoOptions, items []things.ParsedChecklistItem, noWait bool) error {
 	if flagDryRun {
-		fmt.Println(b.Redacted())
+		fmt.Fprintln(stdout, b.Redacted())
 		return nil
 	}
 	db, err := getDB()

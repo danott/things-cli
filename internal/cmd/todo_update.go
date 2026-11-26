@@ -67,7 +67,7 @@ or else the document's id:. Either way only what changed is sent.`,
 					return err
 				}
 				if change.Empty() {
-					fmt.Println("No changes")
+					fmt.Fprintln(stdout, "No changes")
 					return nil
 				}
 				urls, err := change.URLs(token)
@@ -76,7 +76,7 @@ or else the document's id:. Either way only what changed is sent.`,
 				}
 				if flagDryRun {
 					for _, b := range urls {
-						fmt.Println(b.Redacted())
+						fmt.Fprintln(stdout, b.Redacted())
 					}
 					return nil
 				}
@@ -109,7 +109,7 @@ or else the document's id:. Either way only what changed is sent.`,
 			b := things.UpdateTodo(todo.ID, token, opts)
 			cleared := clearEmptyFlags(cmd, b, "deadline", "notes")
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			if err := things.CheckNames(db, append(splitComma(opts.Tags), splitComma(opts.AddTags)...), opts.List); err != nil {

@@ -51,7 +51,7 @@ Pass - to read the text from stdin. Requires an auth token.`,
 			_, appendValue := things.AppendedNotes(todo.Notes, text)
 			b := things.UpdateTodo(todo.ID, token, things.UpdateTodoOptions{AppendNotes: appendValue})
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			return b.Open()

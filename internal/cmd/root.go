@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -21,12 +22,19 @@ var (
 // Shared database connection, opened lazily on first read command.
 var db *things.DB
 
+// openDB opens the Things database; tests point it at a fixture.
+var openDB = things.OpenDB
+
+// stdout and stderr are the running command's writers, so tests can
+// capture what a command prints.
+var stdout, stderr io.Writer = io.Discard, io.Discard
+
 func getDB() (*things.DB, error) {
 	if db != nil {
 		return db, nil
 	}
 	var err error
-	db, err = things.OpenDB()
+	db, err = openDB()
 	return db, err
 }
 
@@ -47,9 +55,13 @@ func NewRootCmd(version string) *cobra.Command {
 			}
 			return cmd.Help()
 		},
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			stdout, stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
+		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			if db != nil {
 				db.Close()
+				db = nil
 			}
 		},
 	}
@@ -147,7 +159,7 @@ func dryRunNeedsGUI(gui bool) error {
 func Execute(version string) {
 	cmd := NewRootCmd(resolveVersion(version))
 	if err := cmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(cmd.ErrOrStderr(), err)
 		os.Exit(1)
 	}
 }
@@ -156,7 +168,7 @@ func Execute(version string) {
 // and runs it otherwise.
 func runScript(s things.Script) error {
 	if flagDryRun {
-		fmt.Println(s)
+		fmt.Fprintln(stdout, s)
 		return nil
 	}
 	return s.Run()

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
@@ -29,7 +28,7 @@ func newProjectShowCmd() *cobra.Command {
 				}
 				b := things.ShowItem(id)
 				if flagDryRun {
-					fmt.Println(b.Redacted())
+					fmt.Fprintln(stdout, b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()
@@ -45,13 +44,13 @@ func newProjectShowCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintProjectJSON(os.Stdout, project)
+				return output.PrintProjectJSON(stdout, project)
 			}
 			if flagMarkdown {
-				output.PrintProjectMarkdown(os.Stdout, project)
+				output.PrintProjectMarkdown(stdout, project)
 				return nil
 			}
-			output.PrintProjectText(os.Stdout, project)
+			output.PrintProjectText(stdout, project)
 			return nil
 		},
 	}

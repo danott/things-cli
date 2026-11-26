@@ -13,13 +13,13 @@ func newVersionCmd(version string) *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Show version information",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Printf("things-cli %s\n", version)
+			fmt.Fprintf(stdout, "things-cli %s\n", version)
 
 			thingsVersion, err := things.GetThingsVersion()
 			if err != nil {
-				fmt.Println("Things 3: not running or not installed")
+				fmt.Fprintln(stdout, "Things 3: not running or not installed")
 			} else {
-				fmt.Printf("Things 3:  %s\n", thingsVersion)
+				fmt.Fprintf(stdout, "Things 3:  %s\n", thingsVersion)
 			}
 			return nil
 		},

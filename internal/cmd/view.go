@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -52,7 +51,7 @@ func newViewCmd(name string) *cobra.Command {
 				}
 				b := things.ShowItem(showID)
 				if flagDryRun {
-					fmt.Println(b.Redacted())
+					fmt.Fprintln(stdout, b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()
@@ -107,7 +106,7 @@ func newViewCmd(name string) *cobra.Command {
 				todos, err = db.ListLogbook(opts)
 				if err == nil && capped && len(todos) > defaultLogbookLimit {
 					todos = todos[:defaultLogbookLimit]
-					fmt.Fprintf(os.Stderr, "logbook: showing the newest %d; pass --all, --limit or --since for more\n", defaultLogbookLimit)
+					fmt.Fprintf(stderr, "logbook: showing the newest %d; pass --all, --limit or --since for more\n", defaultLogbookLimit)
 				}
 			default:
 				q := things.TodoQuery{View: name, IncludeCompleted: flagIncludeCompleted}
@@ -128,36 +127,36 @@ func newViewCmd(name string) *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintTodosJSON(os.Stdout, todos)
+				return output.PrintTodosJSON(stdout, todos)
 			}
 			if flagMarkdown && name == "logbook" && flagVerbose {
 				return fmt.Errorf("--md -v: the logbook's Markdown has no ids; use --json for them")
 			}
 			if flagMarkdown && name == "logbook" {
-				output.PrintLogbookMarkdown(os.Stdout, todos)
+				output.PrintLogbookMarkdown(stdout, todos)
 				return nil
 			}
 			if flagMarkdown {
-				output.PrintTodosMarkdown(os.Stdout, todos, listOpts)
+				output.PrintTodosMarkdown(stdout, todos, listOpts)
 				return nil
 			}
 
 			if horizonLabel != "" {
 				if len(todos) == 0 {
-					fmt.Printf("Nothing in the logbook for %s (%s).\n", strings.ToLower(horizonLabel[:1])+horizonLabel[1:], horizonDays)
+					fmt.Fprintf(stdout, "Nothing in the logbook for %s (%s).\n", strings.ToLower(horizonLabel[:1])+horizonLabel[1:], horizonDays)
 					return nil
 				}
-				fmt.Printf("%s: %s\n\n", horizonLabel, horizonDays)
+				fmt.Fprintf(stdout, "%s: %s\n\n", horizonLabel, horizonDays)
 			}
 			if len(todos) == 0 {
-				fmt.Fprintf(os.Stderr, "No todos in %s.\n", guiName(name))
+				fmt.Fprintf(stderr, "No todos in %s.\n", guiName(name))
 				return nil
 			}
 			if name == "logbook" {
-				output.PrintLogbookText(os.Stdout, todos, flagVerbose)
+				output.PrintLogbookText(stdout, todos, flagVerbose)
 				return nil
 			}
-			output.PrintTodosText(os.Stdout, todos, listOpts)
+			output.PrintTodosText(stdout, todos, listOpts)
 			return nil
 		},
 	}

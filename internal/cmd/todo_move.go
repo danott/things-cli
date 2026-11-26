@@ -54,7 +54,7 @@ that project.`,
 			o := things.UpdateTodoOptions{ListID: listID, Heading: heading}
 			b := things.UpdateTodo(todo.ID, token, o)
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			if noWait {

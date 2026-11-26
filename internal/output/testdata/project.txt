@@ -1,0 +1,12 @@
+---
+id: p1
+status: open
+when: 
+deadline: 
+tags: Big
+area: Home
+---
+
+# Kitchen
+
+The remodel.

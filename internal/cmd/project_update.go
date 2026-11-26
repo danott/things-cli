@@ -41,7 +41,7 @@ func newProjectUpdateCmd() *cobra.Command {
 			b := things.UpdateProject(project.ID, token, opts)
 			clearEmptyFlags(cmd, b, "deadline", "notes")
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			return b.Open()

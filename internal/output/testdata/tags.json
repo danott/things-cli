@@ -1,0 +1,11 @@
+[
+  {
+    "id": "g1",
+    "name": "Errand"
+  },
+  {
+    "id": "g2",
+    "name": "Phone",
+    "parentTag": "Errand"
+  }
+]

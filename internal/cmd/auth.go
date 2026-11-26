@@ -22,7 +22,7 @@ set), then the Things database, where Things keeps its own copy. Most setups
 need no step at all.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Println(things.AuthStatus())
+			fmt.Fprintln(stdout, things.AuthStatus())
 			return nil
 		},
 	}
@@ -47,9 +47,9 @@ On a terminal, typing is hidden; otherwise one line is read from stdin
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var token string
 			if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
-				fmt.Print("Enter your Things auth token: ")
+				fmt.Fprint(stdout, "Enter your Things auth token: ")
 				b, err := term.ReadPassword(fd)
-				fmt.Println()
+				fmt.Fprintln(stdout)
 				if err != nil {
 					return fmt.Errorf("read token: %w", err)
 				}
@@ -69,7 +69,7 @@ On a terminal, typing is hidden; otherwise one line is read from stdin
 			if err := things.KeychainSet(token); err != nil {
 				return err
 			}
-			fmt.Println("Auth token stored in macOS Keychain.")
+			fmt.Fprintln(stdout, "Auth token stored in macOS Keychain.")
 			return nil
 		},
 	}
@@ -83,13 +83,13 @@ func newAuthDeleteCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := things.KeychainGet(); err != nil {
-				fmt.Println("No auth token was stored in the macOS Keychain.")
+				fmt.Fprintln(stdout, "No auth token was stored in the macOS Keychain.")
 				return nil
 			}
 			if err := things.KeychainDelete(); err != nil {
 				return fmt.Errorf("remove the keychain token: %w", err)
 			}
-			fmt.Println("Removed the auth token from the macOS Keychain.")
+			fmt.Fprintln(stdout, "Removed the auth token from the macOS Keychain.")
 			return nil
 		},
 	}

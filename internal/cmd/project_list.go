@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/spf13/cobra"
@@ -25,18 +24,18 @@ func newProjectListCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintProjectsJSON(os.Stdout, projects)
+				return output.PrintProjectsJSON(stdout, projects)
 			}
 			if flagMarkdown {
-				output.PrintProjectsMarkdown(os.Stdout, projects)
+				output.PrintProjectsMarkdown(stdout, projects)
 				return nil
 			}
 
 			if len(projects) == 0 {
-				fmt.Fprintln(os.Stderr, "No projects.")
+				fmt.Fprintln(stderr, "No projects.")
 				return nil
 			}
-			output.PrintProjectsText(os.Stdout, projects, verbose)
+			output.PrintProjectsText(stdout, projects, verbose)
 			return nil
 		},
 	}

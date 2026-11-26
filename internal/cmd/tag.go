@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/spf13/cobra"
@@ -39,18 +38,18 @@ func newTagListCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintTagsJSON(os.Stdout, tags)
+				return output.PrintTagsJSON(stdout, tags)
 			}
 			if flagMarkdown {
-				output.PrintTagsMarkdown(os.Stdout, tags)
+				output.PrintTagsMarkdown(stdout, tags)
 				return nil
 			}
 
 			if len(tags) == 0 {
-				fmt.Fprintln(os.Stderr, "No tags.")
+				fmt.Fprintln(stderr, "No tags.")
 				return nil
 			}
-			output.PrintTagsText(os.Stdout, tags, verbose)
+			output.PrintTagsText(stdout, tags, verbose)
 			return nil
 		},
 	}

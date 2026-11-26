@@ -25,7 +25,7 @@ func newTodoIncompleteCmd() *cobra.Command {
 			}
 			b := things.UpdateTodo(id, token, things.UpdateTodoOptions{Status: things.StatusPtr(things.StatusOpen)})
 			if flagDryRun {
-				fmt.Println(b.Redacted())
+				fmt.Fprintln(stdout, b.Redacted())
 				return nil
 			}
 			if noWait {

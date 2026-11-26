@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/danott/things-cli/internal/output"
 	"github.com/danott/things-cli/internal/things"
@@ -33,7 +32,7 @@ func newTodoShowCmd() *cobra.Command {
 				}
 				b := things.ShowItem(todo.ID)
 				if flagDryRun {
-					fmt.Println(b.Redacted())
+					fmt.Fprintln(stdout, b.Redacted())
 					return nil
 				}
 				return b.OpenForeground()
@@ -50,10 +49,10 @@ func newTodoShowCmd() *cobra.Command {
 			}
 
 			if flagJSON {
-				return output.PrintTodoJSON(os.Stdout, todo)
+				return output.PrintTodoJSON(stdout, todo)
 			}
 			// Plain and --md print the same document.
-			output.PrintTodo(os.Stdout, todo)
+			output.PrintTodo(stdout, todo)
 			return nil
 		},
 	}
