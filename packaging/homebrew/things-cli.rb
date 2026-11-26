@@ -8,6 +8,7 @@ class ThingsCli < Formula
   homepage "https://github.com/danott/things-cli"
   url "https://github.com/danott/things-cli/archive/refs/tags/v@VERSION@.tar.gz"
   sha256 "@SHA256@"
+  license "MIT"
   head "https://github.com/danott/things-cli.git", branch: "main"
 
   depends_on "go" => :build

@@ -541,3 +541,7 @@ git tag v0.1.0 && git push origin v0.1.0
 ```
 
 `.github/workflows/release.yml` fills in the version and the tarball's checksum in `packaging/homebrew/things-cli.rb` and commits the result to [danott/homebrew-tap](https://github.com/danott/homebrew-tap) as `Formula/things-cli.rb`. Edit the formula in this repo, not in the tap. The workflow needs a `HOMEBREW_TAP_TOKEN` secret: a fine-grained token with read and write access to the tap's contents.
+
+## License
+
+[MIT](LICENSE)
