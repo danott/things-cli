@@ -20,6 +20,7 @@ func newJSONCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "json",
+		Args:  cobra.NoArgs,
 		Short: "Execute a Things JSON command",
 		Long: `Send a JSON array of operations to Things via the json URL command.
 
@@ -85,6 +86,8 @@ time zone makes Things drop the whole payload, every item in it, silently.`,
 	cmd.Flags().StringVar(&flagData, "data", "", "inline JSON data")
 	cmd.Flags().BoolVar(&flagReveal, "reveal", false, "navigate to first created item")
 	cmd.Flags().StringVar(&flagAuthToken, "auth-token", "", "auth token (required for update operations)")
+
+	cmd.MarkFlagsMutuallyExclusive("file", "data")
 
 	return cmd
 }

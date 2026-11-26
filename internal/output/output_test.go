@@ -44,3 +44,14 @@ func TestNoEveningHeaderElsewhere(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyListsPrintEmptyArrays(t *testing.T) {
+	var b strings.Builder
+	_ = PrintTodosJSON(&b, nil)
+	_ = PrintProjectsJSON(&b, nil)
+	_ = PrintAreasJSON(&b, nil)
+	_ = PrintTagsJSON(&b, nil)
+	if got := b.String(); got != "[]\n[]\n[]\n[]\n" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -92,6 +92,9 @@ or else the document's id:. Either way only what changed is sent.`,
 			if len(args) == 0 {
 				return fmt.Errorf("name the todo to update")
 			}
+			if !anyChanged(cmd, updateFields...) {
+				return fmt.Errorf("nothing to update: pass a field flag, --edit or --file")
+			}
 			db, err := getDB()
 			if err != nil {
 				return err
@@ -149,10 +152,22 @@ or else the document's id:. Either way only what changed is sent.`,
 	cmd.Flags().BoolVar(&opts.Reveal, "reveal", false, "navigate to the updated todo in Things")
 
 	cmd.MarkFlagsMutuallyExclusive("edit", "file")
-	fields := []string{"title", "notes", "append-notes", "prepend-notes", "when", "deadline", "tags", "add-tags",
-		"checklist-items", "append-checklist-items", "prepend-checklist-items", "list", "list-id", "heading", "heading-id"}
-	exclusiveWith(cmd, "edit", fields...)
-	exclusiveWith(cmd, "file", fields...)
+	exclusiveWith(cmd, "edit", updateFields...)
+	exclusiveWith(cmd, "file", updateFields...)
 
 	return cmd
+}
+
+// updateFields are todo update's field flags; --auth-token and --reveal
+// don't count as a change.
+var updateFields = []string{"title", "notes", "append-notes", "prepend-notes", "when", "deadline", "tags", "add-tags",
+	"checklist-items", "append-checklist-items", "prepend-checklist-items", "list", "list-id", "heading", "heading-id"}
+
+func anyChanged(cmd *cobra.Command, names ...string) bool {
+	for _, n := range names {
+		if cmd.Flags().Changed(n) {
+			return true
+		}
+	}
+	return false
 }

@@ -19,6 +19,9 @@ func newTodoShowCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
 
+			if err := dryRunNeedsGUI(flagGUI); err != nil {
+				return err
+			}
 			if flagGUI {
 				db, err := getDB()
 				if err != nil {

@@ -10,6 +10,7 @@ import (
 func newVersionCmd(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
+		Args:  cobra.NoArgs,
 		Short: "Show version information",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fmt.Printf("things-cli %s\n", version)

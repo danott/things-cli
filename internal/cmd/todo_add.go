@@ -52,8 +52,17 @@ func newTodoAddCmd() *cobra.Command {
 				return addTodo(b, title, docOpts, items, flagNoWait)
 			}
 
+			if len(args) == 0 && opts.ShowQuickEntry {
+				// Every add parameter is optional; Quick Entry opens empty.
+				b := things.AddTodo("", opts)
+				if flagDryRun {
+					fmt.Println(b.Redacted())
+					return nil
+				}
+				return b.Open()
+			}
 			if len(args) == 0 {
-				return fmt.Errorf("title required (or use --edit)")
+				return fmt.Errorf("title required (or use --edit, --file or --show-quick-entry)")
 			}
 			switch {
 			case flagCompleted:

@@ -11,11 +11,12 @@ import (
 
 func newTodoListCmd() *cobra.Command {
 	var flagProject, flagArea, flagTag string
-	var flagIncludeCompleted bool
+	var flagIncludeCompleted, flagVerbose bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List todos in a project or area, or with a tag",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if flagProject != "" && flagArea != "" {
 				return fmt.Errorf("give --project or --area, not both")
@@ -56,15 +57,15 @@ func newTodoListCmd() *cobra.Command {
 				return output.PrintTodosJSON(os.Stdout, todos)
 			}
 			if flagMarkdown {
-				output.PrintTodosMarkdown(os.Stdout, todos, output.ListOptions{})
+				output.PrintTodosMarkdown(os.Stdout, todos, output.ListOptions{Verbose: flagVerbose})
 				return nil
 			}
 
 			if len(todos) == 0 {
-				fmt.Println("No todos found.")
+				fmt.Fprintln(os.Stderr, "No todos.")
 				return nil
 			}
-			output.PrintTodosText(os.Stdout, todos, output.ListOptions{})
+			output.PrintTodosText(os.Stdout, todos, output.ListOptions{Verbose: flagVerbose})
 			return nil
 		},
 	}
@@ -72,6 +73,7 @@ func newTodoListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagProject, "project", "", "filter by project title or ID")
 	cmd.Flags().StringVar(&flagArea, "area", "", "filter by area title or ID")
 	cmd.Flags().StringVar(&flagTag, "tag", "", "only todos with this tag (title or ID); combines with --project or --area")
+	cmd.Flags().BoolVarP(&flagVerbose, "verbose", "v", false, "show todo ids")
 	cmd.Flags().BoolVar(&flagIncludeCompleted, "include-completed", false, "also todos completed or canceled since Things last logged")
 
 	return cmd

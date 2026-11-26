@@ -26,15 +26,18 @@ things auth set      # store one in the Keychain
 things auth delete   # remove it, e.g. when `things auth` says it's stale
 ```
 
-## Global flags
+## Common flags
 
-These flags work on every command:
+Each flag exists only on the commands where it does something, so a flag a command would ignore is an error. Stray arguments and unknown subcommands are errors too, and conflicting flags (`--json --md`, `--morning --evening`, `--all --limit`) name both.
 
-| Flag | Description |
-|------|-------------|
-| `--dry-run` | Print the exact URL or AppleScript without executing it; the auth token shows as `REDACTED` |
-| `--json` | Output as JSON (on read commands) |
-| `--md` | Output as Markdown (on read commands) |
+| Flag | On | Description |
+|------|----|-------------|
+| `--json` | lists, `show`, and the todo writes that print the result | Output as JSON; an empty list is `[]` |
+| `--md` | the same | Output as Markdown |
+| `--dry-run` | every write, and views and `show` with `--gui` | Print the exact URL or AppleScript without running it; the auth token shows as `REDACTED` |
+| `-v` | views and every `list` | Show ids |
+
+Empty lists print a short note on stderr, so stdout stays empty.
 
 ## Views
 

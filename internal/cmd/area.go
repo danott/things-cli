@@ -24,8 +24,10 @@ func newAreaCmd() *cobra.Command {
 }
 
 func newAreaListCmd() *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "list",
+		Args:  cobra.NoArgs,
 		Short: "List all areas",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			db, err := getDB()
@@ -46,13 +48,15 @@ func newAreaListCmd() *cobra.Command {
 			}
 
 			if len(areas) == 0 {
-				fmt.Println("No areas found.")
+				fmt.Fprintln(os.Stderr, "No areas.")
 				return nil
 			}
-			output.PrintAreasText(os.Stdout, areas)
+			output.PrintAreasText(os.Stdout, areas, verbose)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show ids")
+	return cmd
 }
 
 func newAreaAddCmd() *cobra.Command {

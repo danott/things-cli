@@ -24,6 +24,9 @@ func newProjectUpdateCmd() *cobra.Command {
 				return err
 			}
 
+			if !anyChanged(cmd, "title", "notes", "append-notes", "prepend-notes", "when", "deadline", "tags", "add-tags", "area", "area-id") {
+				return fmt.Errorf("nothing to update: pass a field flag")
+			}
 			db, err := getDB()
 			if err != nil {
 				return err

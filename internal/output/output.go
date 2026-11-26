@@ -92,11 +92,18 @@ func PrintTodosMarkdown(w io.Writer, todos []things.Todo, opts ListOptions) {
 		} else if t.Status == things.StatusCanceled {
 			check = "-"
 		}
-		fmt.Fprintf(w, "- [%s] %s\n", check, t.Name)
+		if opts.Verbose {
+			fmt.Fprintf(w, "- [%s] %s `%s`\n", check, t.Name, t.ID)
+		} else {
+			fmt.Fprintf(w, "- [%s] %s\n", check, t.Name)
+		}
 	}
 }
 
 func PrintTodosJSON(w io.Writer, todos []things.Todo) error {
+	if todos == nil {
+		todos = []things.Todo{} // [] rather than null, so `jq '.[]'` works
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(todos)
@@ -114,7 +121,7 @@ func PrintTodoJSON(w io.Writer, t *things.Todo) error {
 	return enc.Encode(t)
 }
 
-func PrintProjectsText(w io.Writer, projects []things.Project) {
+func PrintProjectsText(w io.Writer, projects []things.Project, verbose bool) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, p := range projects {
 		check := "  "
@@ -123,7 +130,11 @@ func PrintProjectsText(w io.Writer, projects []things.Project) {
 		} else if p.Status == things.StatusCanceled {
 			check = "- "
 		}
-		fmt.Fprintf(tw, "%s%s\t%s\n", check, p.Name, p.AreaName)
+		if verbose {
+			fmt.Fprintf(tw, "%s%s\t%s\t%s\n", check, p.Name, p.AreaName, p.ID)
+		} else {
+			fmt.Fprintf(tw, "%s%s\t%s\n", check, p.Name, p.AreaName)
+		}
 	}
 	tw.Flush()
 }
@@ -141,6 +152,9 @@ func PrintProjectsMarkdown(w io.Writer, projects []things.Project) {
 }
 
 func PrintProjectsJSON(w io.Writer, projects []things.Project) error {
+	if projects == nil {
+		projects = []things.Project{} // [] rather than null, so `jq '.[]'` works
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(projects)
@@ -179,10 +193,14 @@ func PrintProjectJSON(w io.Writer, p *things.Project) error {
 	return enc.Encode(p)
 }
 
-func PrintAreasText(w io.Writer, areas []things.Area) {
+func PrintAreasText(w io.Writer, areas []things.Area, verbose bool) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, a := range areas {
-		fmt.Fprintf(tw, "%s\t%s\n", a.Name, a.ID)
+		if verbose {
+			fmt.Fprintf(tw, "%s\t%s\n", a.Name, a.ID)
+		} else {
+			fmt.Fprintln(tw, a.Name)
+		}
 	}
 	tw.Flush()
 }
@@ -194,19 +212,26 @@ func PrintAreasMarkdown(w io.Writer, areas []things.Area) {
 }
 
 func PrintAreasJSON(w io.Writer, areas []things.Area) error {
+	if areas == nil {
+		areas = []things.Area{} // [] rather than null, so `jq '.[]'` works
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(areas)
 }
 
-func PrintTagsText(w io.Writer, tags []things.Tag) {
+func PrintTagsText(w io.Writer, tags []things.Tag, verbose bool) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, t := range tags {
 		parent := ""
 		if t.ParentTag != "" {
 			parent = "(" + t.ParentTag + ")"
 		}
-		fmt.Fprintf(tw, "%s\t%s\n", t.Name, parent)
+		if verbose {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", t.Name, parent, t.ID)
+		} else {
+			fmt.Fprintf(tw, "%s\t%s\n", t.Name, parent)
+		}
 	}
 	tw.Flush()
 }
@@ -222,6 +247,9 @@ func PrintTagsMarkdown(w io.Writer, tags []things.Tag) {
 }
 
 func PrintTagsJSON(w io.Writer, tags []things.Tag) error {
+	if tags == nil {
+		tags = []things.Tag{} // [] rather than null, so `jq '.[]'` works
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(tags)

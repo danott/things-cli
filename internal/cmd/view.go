@@ -42,6 +42,9 @@ func newViewCmd(name string) *cobra.Command {
 				}
 			}
 
+			if err := dryRunNeedsGUI(flagGUI); err != nil {
+				return err
+			}
 			if flagGUI {
 				showID, err := output.ViewNameToShowID(name)
 				if err != nil {
@@ -127,6 +130,9 @@ func newViewCmd(name string) *cobra.Command {
 			if flagJSON {
 				return output.PrintTodosJSON(os.Stdout, todos)
 			}
+			if flagMarkdown && name == "logbook" && flagVerbose {
+				return fmt.Errorf("--md -v: the logbook's Markdown has no ids; use --json for them")
+			}
 			if flagMarkdown && name == "logbook" {
 				output.PrintLogbookMarkdown(os.Stdout, todos)
 				return nil
@@ -144,7 +150,7 @@ func newViewCmd(name string) *cobra.Command {
 				fmt.Printf("%s: %s\n\n", horizonLabel, horizonDays)
 			}
 			if len(todos) == 0 {
-				fmt.Printf("No todos in %s.\n", name)
+				fmt.Fprintf(os.Stderr, "No todos in %s.\n", guiName(name))
 				return nil
 			}
 			if name == "logbook" {
@@ -168,6 +174,7 @@ func newViewCmd(name string) *cobra.Command {
 	if name == "today" {
 		cmd.Flags().BoolVar(&flagMorning, "morning", false, "show morning items only")
 		cmd.Flags().BoolVar(&flagEvening, "evening", false, "show evening items only")
+		cmd.MarkFlagsMutuallyExclusive("morning", "evening")
 	}
 
 	if name == "logbook" {
@@ -177,7 +184,8 @@ func newViewCmd(name string) *cobra.Command {
 			".\nWeeks start on the day your calendar does. --since and --until take the same horizons."
 		cmd.Flags().IntVar(&flagLimit, "limit", 0, "max results (default: 50)")
 		cmd.Flags().IntVar(&flagOffset, "offset", 0, "skip first N results")
-		cmd.Flags().BoolVar(&flagAll, "all", false, "every result, ignoring --limit")
+		cmd.Flags().BoolVar(&flagAll, "all", false, "every result")
+		cmd.MarkFlagsMutuallyExclusive("all", "limit")
 		cmd.Flags().StringVar(&flagProject, "project", "", "only this project's todos (title or id), and the project itself")
 		cmd.Flags().StringVar(&flagArea, "area", "", "only this area's todos and projects, including todos in its projects (title or id)")
 		cmd.Flags().StringVar(&flagTag, "tag", "", "only items with this tag (title or id)")
@@ -242,4 +250,12 @@ func scopeLogbook(db *things.DB, opts *things.LogbookOptions, project, area, tag
 		return fmt.Errorf("--status must be completed or canceled, not %q", status)
 	}
 	return nil
+}
+
+// guiName is a view's name as Things shows it.
+func guiName(view string) string {
+	if view == "" {
+		return view
+	}
+	return strings.ToUpper(view[:1]) + view[1:]
 }

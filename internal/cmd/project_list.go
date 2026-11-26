@@ -9,8 +9,10 @@ import (
 )
 
 func newProjectListCmd() *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "list",
+		Args:  cobra.NoArgs,
 		Short: "List projects",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			db, err := getDB()
@@ -31,11 +33,13 @@ func newProjectListCmd() *cobra.Command {
 			}
 
 			if len(projects) == 0 {
-				fmt.Println("No projects found.")
+				fmt.Fprintln(os.Stderr, "No projects.")
 				return nil
 			}
-			output.PrintProjectsText(os.Stdout, projects)
+			output.PrintProjectsText(os.Stdout, projects, verbose)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show ids")
+	return cmd
 }

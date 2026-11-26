@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
+	"strings"
 
 	"github.com/danott/things-cli/internal/things"
 	"github.com/spf13/cobra"
@@ -37,6 +40,7 @@ func NewRootCmd(version string) *cobra.Command {
 		Long:          "A command-line interface for Cultured Code's Things 3 task manager.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          cobra.ArbitraryArgs, // RunE names an unknown command
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 {
 				return fmt.Errorf("unknown command %q", args[0])
@@ -49,10 +53,6 @@ func NewRootCmd(version string) *cobra.Command {
 			}
 		},
 	}
-
-	cmd.PersistentFlags().BoolVar(&flagDryRun, "dry-run", false, "print the action without executing it")
-	cmd.PersistentFlags().BoolVar(&flagJSON, "json", false, "output as JSON")
-	cmd.PersistentFlags().BoolVar(&flagMarkdown, "md", false, "output as Markdown")
 
 	cmd.AddGroup(&cobra.Group{ID: "views", Title: "Views:"})
 	cmd.AddGroup(&cobra.Group{ID: "manage", Title: "Commands:"})
@@ -75,7 +75,73 @@ func NewRootCmd(version string) *cobra.Command {
 	addCmd(newMCPCmd(version), "manage")
 	addCmd(newVersionCmd(version), "manage")
 
+	wireFlags(cmd)
 	return cmd
+}
+
+// Each flag lives only on the commands that use it, so a flag a command
+// would ignore is an unknown-flag error instead.
+var (
+	// outputCmds print todos, projects, areas or tags: --json and --md.
+	outputCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
+		"todo list", "todo show", "project list", "project show", "area list", "tag list",
+		// write commands that print the todo once Things shows it
+		"todo add", "todo update", "todo duplicate", "todo complete", "todo cancel", "todo incomplete", "todo move"}
+	// dryRunCmds write, or open Things with --gui: --dry-run.
+	dryRunCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash",
+		"todo show", "project show",
+		"todo add", "todo update", "todo note", "todo move", "todo complete", "todo cancel", "todo incomplete",
+		"todo delete", "todo duplicate", "project add", "project update", "project complete", "project cancel",
+		"project delete", "area add", "area rename", "area delete", "tag add", "tag rename", "tag delete",
+		"json", "log-completed"}
+)
+
+func wireFlags(root *cobra.Command) {
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		path := strings.TrimPrefix(strings.TrimPrefix(c.CommandPath(), root.Name()), " ")
+		if slices.Contains(outputCmds, path) {
+			c.Flags().BoolVar(&flagJSON, "json", false, "output as JSON")
+			c.Flags().BoolVar(&flagMarkdown, "md", false, "output as Markdown")
+			c.MarkFlagsMutuallyExclusive("json", "md")
+		}
+		if slices.Contains(dryRunCmds, path) {
+			help := "print the URL or script without running it (the auth token shows as REDACTED)"
+			if c.Flags().Lookup("gui") != nil {
+				help = "with --gui, print the URL or script without opening Things"
+			}
+			c.Flags().BoolVar(&flagDryRun, "dry-run", false, help)
+		}
+		if c != root && c.HasSubCommands() && c.RunE == nil && c.Run == nil {
+			c.Args = cobra.ArbitraryArgs
+			c.RunE = groupRunE
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+}
+
+// groupRunE runs a command group such as `things todo`: help with no
+// arguments, an error for an unknown subcommand.
+func groupRunE(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return cmd.Help()
+	}
+	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
+	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
+		msg += "\n\nDid you mean this?\n\t" + strings.Join(s, "\n\t")
+	}
+	return errors.New(msg)
+}
+
+// dryRunNeedsGUI refuses --dry-run on a read, where it would do nothing.
+func dryRunNeedsGUI(gui bool) error {
+	if flagDryRun && !gui {
+		return errors.New("--dry-run only applies with --gui here; reads change nothing")
+	}
+	return nil
 }
 
 func Execute(version string) {

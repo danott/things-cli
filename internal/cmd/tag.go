@@ -23,8 +23,10 @@ func newTagCmd() *cobra.Command {
 }
 
 func newTagListCmd() *cobra.Command {
-	return &cobra.Command{
+	var verbose bool
+	cmd := &cobra.Command{
 		Use:   "list",
+		Args:  cobra.NoArgs,
 		Short: "List all tags",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			db, err := getDB()
@@ -45,11 +47,13 @@ func newTagListCmd() *cobra.Command {
 			}
 
 			if len(tags) == 0 {
-				fmt.Println("No tags found.")
+				fmt.Fprintln(os.Stderr, "No tags.")
 				return nil
 			}
-			output.PrintTagsText(os.Stdout, tags)
+			output.PrintTagsText(os.Stdout, tags, verbose)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "show ids")
+	return cmd
 }
