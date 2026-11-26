@@ -77,6 +77,7 @@ func NewRootCmd(version string) *cobra.Command {
 	for _, view := range views {
 		addCmd(newViewCmd(view), "views")
 	}
+	addCmd(newFindCmd(), "manage")
 	addCmd(newTodoCmd(), "manage")
 	addCmd(newProjectCmd(), "manage")
 	addCmd(newAreaCmd(), "manage")
@@ -96,12 +97,12 @@ func NewRootCmd(version string) *cobra.Command {
 var (
 	// outputCmds print todos, projects, areas or tags: --json and --md.
 	outputCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash", "tomorrow", "deadlines", "repeating",
-		"todo list", "todo show", "project list", "project show", "area list", "area show", "tag list",
+		"find", "todo list", "todo show", "project list", "project show", "area list", "area show", "tag list",
 		// write commands that print the todo once Things shows it
 		"todo add", "todo update", "todo duplicate", "todo complete", "todo cancel", "todo incomplete", "todo move"}
 	// dryRunCmds write, or open Things with --gui: --dry-run.
 	dryRunCmds = []string{"inbox", "today", "upcoming", "anytime", "someday", "logbook", "trash", "tomorrow", "deadlines", "repeating",
-		"todo show", "project show", "area show",
+		"todo show", "project show", "area show", "find",
 		"todo add", "todo update", "todo note", "todo move", "todo complete", "todo cancel", "todo incomplete",
 		"todo delete", "todo duplicate", "project add", "project update", "project complete", "project cancel",
 		"project delete", "project incomplete", "project duplicate", "area add", "area rename", "area delete", "tag add", "tag rename", "tag delete",

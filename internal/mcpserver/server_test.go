@@ -253,6 +253,18 @@ func (f *fakeThings) TodosTitled(title string) ([]things.Todo, error) {
 // fakeTags are the tags the fake has; a write naming another fails first.
 var fakeTags = []string{"Ready", "Work", "Working", "a", "b", "x", "y"}
 
+// Find matches the fake's todos by name, through the real matcher.
+func (f *fakeThings) Find(query string, deep bool) (things.FindResult, error) {
+	r := things.FindResult{Lists: []things.FindList{}, Areas: []things.Area{}, Projects: []things.Project{},
+		Tags: []things.Tag{}, Todos: []things.Todo{}, More: []things.FindMore{}}
+	for _, t := range f.all() {
+		if things.Matches(query, t.Name) {
+			r.Todos = append(r.Todos, t)
+		}
+	}
+	return r, nil
+}
+
 func (f *fakeThings) ListTags() ([]things.Tag, error) {
 	var tags []things.Tag
 	for _, n := range fakeTags {
@@ -422,7 +434,7 @@ func TestListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	want := "add_tag append_note cancel_todo change_tags complete_todo create_project get_project get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
+	want := "add_tag append_note cancel_todo change_tags complete_todo create_project find get_project get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
 	slices.Sort(names)
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("tools = %s, want %s", got, want)
@@ -990,5 +1002,13 @@ func TestCreateProject(t *testing.T) {
 	}
 	if text, isErr := call(t, connect(t, f), "create_project", map[string]any{"markdown": "---\narea: Nowhere\n---\n\n# X\n"}); !isErr {
 		t.Errorf("unknown area: %s", text)
+	}
+}
+
+func TestFind(t *testing.T) {
+	f := newFake(things.Todo{ID: "a", Name: "Visit the Café", Status: things.StatusOpen})
+	text, isErr := call(t, connect(t, f), "find", map[string]any{"query": "cafe"})
+	if isErr || !strings.Contains(text, `"id":"a"`) || !strings.Contains(text, `"lists":[]`) || !strings.Contains(text, `"more":[]`) {
+		t.Errorf("find = %s", text)
 	}
 }

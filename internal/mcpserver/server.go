@@ -35,6 +35,7 @@ type Store interface {
 	ResolveTag(titleOrID string) (*things.Tag, error)
 	TodosTitled(title string) ([]things.Todo, error)
 	ListTags() ([]things.Tag, error)
+	Find(query string, deep bool) (things.FindResult, error)
 	ListLogbook(opts things.LogbookOptions) ([]things.Todo, error)
 }
 
@@ -231,6 +232,13 @@ func New(o Options) *mcp.Server {
 		Annotations: idempotent,
 	}, s.completeTodo)
 
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "find",
+		Description: "Finds lists, areas, projects, tags and open to-dos by part of their name, as Things' Quick Find does; " +
+			"case and accents don't matter. deep also searches notes, checklists and finished items, in a last group, " +
+			"more, that says what matched. Every item has its id.",
+		Annotations: read,
+	}, s.find)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_tags",
 		Description: "Every Things tag: id, name and parent. add_tag and change_tags only add tags listed here.",
@@ -999,4 +1007,17 @@ func (s *server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in c
 			return nil, nil, err
 		}
 	}
+}
+
+type findIn struct {
+	Query string `json:"query" jsonschema:"part of a name, e.g. kitch for Kitchen Remodel"`
+	Deep  bool   `json:"deep,omitempty" jsonschema:"also notes, checklists and finished items"`
+}
+
+func (s *server) find(_ context.Context, _ *mcp.CallToolRequest, in findIn) (*mcp.CallToolResult, things.FindResult, error) {
+	if strings.TrimSpace(in.Query) == "" {
+		return nil, things.FindResult{}, errors.New("give a query")
+	}
+	r, err := s.Store.Find(in.Query, in.Deep)
+	return nil, r, err
 }

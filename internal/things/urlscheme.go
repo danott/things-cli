@@ -306,3 +306,8 @@ func JSONCommand(data, authToken string, reveal bool) *URLBuilder {
 	b.SetBool("reveal", reveal)
 	return b
 }
+
+// Search opens Things' search window on a query.
+func Search(query string) *URLBuilder {
+	return NewURL("search").Set("query", query)
+}

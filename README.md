@@ -149,6 +149,17 @@ things logbook --md --all > "Things Logbook.md"
 - A `#` that starts a word in a title is escaped as `\#`, so it isn't read back as a tag.
 - Notes and checklists are indented paragraphs inside their item. Bare `scheme://` links are wrapped in `<…>` so any Markdown app can open them.
 
+## Find
+
+```bash
+things find kitch                # names: Lists, Areas, Projects, Tags, To-Dos, like Quick Find
+things find cafe --deep          # also notes, checklists and finished items, as Continue Search does
+things find kitch --json         # every group as an array, every item with its id
+things find kitch --gui          # open Things' search window instead
+```
+
+Matching ignores case and accents (`cafe` finds `Café`). Groups print in the order Quick Find's article describes; that order hasn't been checked against the app's popover yet.
+
 ## Todos
 
 Write commands (`todo add`, `update`, `duplicate`, `complete`, `cancel`, `incomplete`) wait up to 5 seconds (longer while Things starts) until the database shows the change, then print `<id>  <title>`, or the todo with `--json` or `--md`. If Things didn't apply part of it, the command exits 1 and names each field, such as `when (asked 2026-12-01, has none)`. A tag, project or area that doesn't exist fails before anything is written, since Things would drop the tag or file the todo in the Inbox without saying so. `--no-wait` opens the write and returns at once; `--dry-run` never waits.
@@ -441,6 +452,7 @@ Example — create a project with headings and todos in one shot:
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
 | `append_note(id, text)` | Adds to the end of the notes, after a blank line |
 | `add_tag(id, tag)` / `remove_tag(id, tag)` | Changes one tag, keeping the others |
+| `find(query, deep?)` | Lists, areas, projects, tags and open to-dos by part of their name, like Quick Find; `deep` adds notes, checklists and finished items |
 | `list_tags` | Every tag: id, name and parent |
 | `schedule_todo(id, when?, deadline?)` | Changes when it starts (`today`, `evening`, `tomorrow`, `anytime`, `someday`, `YYYY-MM-DD`, with `@HH:MM` for a reminder) and its deadline (`""` removes it) |
 | `move_todo(id, to, heading?)` | Moves it to the Inbox (through AppleScript, so the MCP host needs Automation access to Things) or to a project or area, optionally under a heading |
