@@ -1,0 +1,44 @@
+name: Release
+
+# Pushing a v* tag publishes that version to danott/homebrew-tap.
+# Needs a HOMEBREW_TAP_TOKEN secret: a fine-grained token with
+# Contents: read and write on danott/homebrew-tap.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render the formula
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
+          sha256="$(curl -fsSL --retry 3 "$url" | sha256sum | cut -d' ' -f1)"
+          sed -e "s/@VERSION@/${version}/g" -e "s/@SHA256@/${sha256}/g" -e '/^#/d' \
+            packaging/homebrew/things-cli.rb > "$RUNNER_TEMP/things-cli.rb"
+          cat "$RUNNER_TEMP/things-cli.rb"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: danott/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Commit to the tap
+        working-directory: tap
+        run: |
+          mkdir -p Formula
+          cp "$RUNNER_TEMP/things-cli.rb" Formula/things-cli.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/things-cli.rb
+          git diff --cached --quiet && exit 0
+          git commit -m "things-cli ${GITHUB_REF_NAME#v}"
+          git push

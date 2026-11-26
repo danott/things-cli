@@ -4,7 +4,20 @@ A command-line interface for [Cultured Code's Things 3](https://culturedcode.com
 
 ## Install
 
-Build from source into a directory on your `PATH`:
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install danott/tap/things-cli
+```
+
+Homebrew builds it from source on your Mac, with shell completions. `brew upgrade things-cli` takes the newest release, and `--HEAD` builds the latest `main`. To set up every Mac the same way, list it in a [Brewfile](https://docs.brew.sh/Brew-Bundle-and-Brewfile) and run `brew bundle`:
+
+```ruby
+tap "danott/tap"
+brew "danott/tap/things-cli"
+```
+
+Or build from source into a directory on your `PATH`:
 
 ```bash
 git clone https://github.com/danott/things-cli
@@ -461,20 +474,16 @@ Example — create a project with headings and todos in one shot:
 | `complete_todo(id, note?, completed_at?)` | Ticks it off; `note` adds how it went as a paragraph, and `completed_at` files it on the day it was really done, in one write |
 | `list_logbook(horizon? \| since? \| until?, project?, area?, tag?, status?, include_notes?)` | What was finished over a horizon (`last-week`, `2026-10`, `30d`, …) or between days, as `things logbook --md` prints it, notes included; the last 7 days by default. Long ranges are cut at whole days, newest first, at about 40 KB, with a note saying how to get the rest. Read-only |
 
-Install the binary somewhere stable, then register it:
+Register the installed binary. Homebrew puts it at `/opt/homebrew/bin/things` (`$(brew --prefix)/bin/things`), which stays put across upgrades; from source, use wherever you built it.
 
 ```bash
-go build -o ~/go/bin/things .
-```
-
-```bash
-claude mcp add --scope user things -- ~/go/bin/things mcp
+claude mcp add --scope user things -- /opt/homebrew/bin/things mcp
 ```
 
 For Claude Desktop, add it to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
-{ "mcpServers": { "things": { "command": "/Users/you/go/bin/things", "args": ["mcp"] } } }
+{ "mcpServers": { "things": { "command": "/opt/homebrew/bin/things", "args": ["mcp"] } } }
 ```
 
 The app that starts the server needs access to Things' data: allow it under **System Settings › Privacy & Security › Files & Folders**.
@@ -490,11 +499,13 @@ things tag add Question
 things tag add Review
 ```
 
-Link it into Claude Code:
+Link it into Claude Code. Homebrew installs it with the binary:
 
 ```bash
-ln -s ~/Developer/things-cli/skills/work-things-project ~/.claude/skills/work-things-project
+ln -s "$(brew --prefix)/opt/things-cli/share/things-cli/skills/work-things-project" ~/.claude/skills/work-things-project
 ```
+
+From a source checkout, link `skills/work-things-project` in the clone instead.
 
 Then, in any repo: `/loop work the Things project <name>`.
 
@@ -507,6 +518,8 @@ things --version
 
 ## Shell completion
 
+Homebrew installs completions for bash, zsh and fish. From source:
+
 ```bash
 things completion zsh > "${fpath[1]}/_things"
 ```
@@ -518,3 +531,13 @@ things completion zsh > "${fpath[1]}/_things"
 - **Writes**: URL scheme (`things:///`) via `open -g` — fast, preferred for all writes. AppleScript (`osascript -e`) fallback for what the URL scheme can't do or needs a token for: area and tag CRUD, delete, CLI complete/cancel and log completed. JXA sets the notes, status and date together for complete/cancel with `--note` or `--completed-at`, and is the integration tests' ground truth.
 - **Reads**: SQLite database (read-only, ~7ms) — primary read path. Never written to.
 - **Auth token**: `--auth-token` flag > `THINGS_AUTH_TOKEN` env > macOS Keychain > the Things database. Never stored in dotfiles.
+
+## Releasing
+
+Push a `v*` tag:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` fills in the version and the tarball's checksum in `packaging/homebrew/things-cli.rb` and commits the result to [danott/homebrew-tap](https://github.com/danott/homebrew-tap) as `Formula/things-cli.rb`. Edit the formula in this repo, not in the tap. The workflow needs a `HOMEBREW_TAP_TOKEN` secret: a fine-grained token with read and write access to the tap's contents.

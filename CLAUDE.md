@@ -94,3 +94,7 @@ Key details:
 - `internal/cmd/cmd_test.go` runs whole commands against a fixture, with stub `open`, `osascript`, `security` and `pgrep` on PATH that only log their arguments; assert on `h.calls()`. Commands print through `stdout`/`stderr` (the cobra command's writers), never `os.Stdout` or `fmt.Print`.
 
 Integration tests (`-tags=integration`) compare DB query results against JXA output to verify SQLite queries match what the Things GUI shows. They require Things 3 to be running.
+
+## Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which renders `packaging/homebrew/things-cli.rb` (its `@VERSION@` and `@SHA256@`) into `danott/homebrew-tap`. The formula builds from source, so CGO stays local to each Mac; change it here, never in the tap. `main.go`'s `version` comes from `-X main.version=…`.
