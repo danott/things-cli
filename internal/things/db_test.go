@@ -118,7 +118,7 @@ func TestProjectAreaAndTagLists(t *testing.T) {
 		want []string
 	}{
 		{TodoQuery{Project: "proj"}, []string{"any1", "any2"}}, // root todos, then each heading
-		{TodoQuery{Area: "area"}, nil}, // only todos filed in the area itself
+		{TodoQuery{Area: "area"}, nil},                         // only todos filed in the area itself
 		{TodoQuery{TagID: "work"}, []string{"any2", "any1"}},
 		{TodoQuery{Project: "proj", TagID: "ready"}, []string{"any1"}},
 	}

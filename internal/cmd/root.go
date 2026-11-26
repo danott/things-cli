@@ -104,7 +104,7 @@ var (
 		"todo show", "project show", "area show",
 		"todo add", "todo update", "todo note", "todo move", "todo complete", "todo cancel", "todo incomplete",
 		"todo delete", "todo duplicate", "project add", "project update", "project complete", "project cancel",
-		"project delete", "area add", "area rename", "area delete", "tag add", "tag rename", "tag delete",
+		"project delete", "project incomplete", "project duplicate", "area add", "area rename", "area delete", "tag add", "tag rename", "tag delete",
 		"json", "log-completed"}
 )
 

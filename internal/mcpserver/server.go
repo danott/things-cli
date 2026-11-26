@@ -30,6 +30,7 @@ type Store interface {
 	// ambiguous name, so a typo isn't read as an empty list.
 	GetProject(titleOrID string) (*things.Project, error)
 	ProjectPage(titleOrID string) (*things.Project, error)
+	ProjectsTitled(title string) ([]string, error)
 	ResolveArea(titleOrID string) (*things.Area, error)
 	ResolveTag(titleOrID string) (*things.Tag, error)
 	TodosTitled(title string) ([]things.Todo, error)
@@ -110,6 +111,11 @@ with @HH:MM for a reminder, and deadline), move_todo (Inbox, a project or an
 area), cancel_todo and change_tags (add and remove tags in one write);
 list_tags lists the tags that exist.
 
+A project is a Markdown document too, as get_project returns it and
+create_project takes it: frontmatter (when, deadline, tags, area), # title,
+notes, then ## headings with - [ ] todos under them (indent a todo's notes by
+two spaces). Headings can only be made with a new project.
+
 list_logbook returns what was finished over a horizon such as last-week or
 2026-10, as Markdown with each item's notes: that is where how it went lives.
 
@@ -184,6 +190,13 @@ func New(o Options) *mcp.Server {
 			"under their headings (empty headings too), and how many items are logged. The same as `things project show`.",
 		Annotations: read,
 	}, s.getProject)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: "create_project",
+		Description: "Creates a project, with headings and todos, from a Markdown document in get_project's format: " +
+			"frontmatter (when, deadline, tags, area), # title, notes, ## headings, and - [ ] todos with indented notes. " +
+			"Headings can only be made this way, with a new project. Answers with the new project's page. It only adds.",
+		Annotations: additive,
+	}, s.createProject)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "get_todo",
 		Description: "One todo as a Markdown document: frontmatter, title, notes and checklist.",
@@ -940,4 +953,50 @@ func (s *server) getProject(_ context.Context, _ *mcp.CallToolRequest, in idInpu
 		return nil, nil, err
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: things.ProjectToMarkdown(p)}}}, nil, nil
+}
+
+type createProjectIn struct {
+	Markdown string `json:"markdown" jsonschema:"the project as a Markdown document, in get_project's format"`
+}
+
+func (s *server) createProject(ctx context.Context, _ *mcp.CallToolRequest, in createProjectIn) (*mcp.CallToolResult, any, error) {
+	doc, err := things.ParseProjectMarkdown(in.Markdown)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := things.CheckNames(s.Store, splitTags(doc.Tags), doc.Area); err != nil {
+		return nil, nil, err
+	}
+	payload, err := doc.CreateJSON()
+	if err != nil {
+		return nil, nil, err
+	}
+	before, err := s.Store.ProjectsTitled(doc.Title)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.Open(things.JSONCommand(payload, "", false).Build()); err != nil {
+		return nil, nil, err
+	}
+	for deadline := time.Now().Add(s.Timeout); ; {
+		ids, err := s.Store.ProjectsTitled(doc.Title)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, id := range ids {
+			if !slices.Contains(before, id) {
+				p, err := s.Store.ProjectPage(id)
+				if err != nil {
+					return nil, nil, err
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: things.ProjectToMarkdown(p)}}}, nil, nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return nil, nil, fmt.Errorf("Things didn't create the project %q in time; check Things before trying again", doc.Title)
+		}
+		if err := sleep(ctx, s.Interval); err != nil {
+			return nil, nil, err
+		}
+	}
 }

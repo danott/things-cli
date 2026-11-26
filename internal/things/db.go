@@ -772,3 +772,8 @@ func (d *DB) AreaUsage(areaID string) (Usage, error) {
 	u.Projects, err = d.count(`SELECT COUNT(*) FROM TMTask WHERE type = 1 AND trashed = 0 AND area = ?`, areaID)
 	return u, err
 }
+
+// ProjectsTitled returns the ids of live projects with exactly this title.
+func (d *DB) ProjectsTitled(title string) ([]string, error) {
+	return d.names(`SELECT uuid FROM TMTask WHERE type = 1 AND trashed = 0 AND title = ?`, title)
+}

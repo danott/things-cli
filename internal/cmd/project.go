@@ -14,6 +14,8 @@ func newProjectCmd() *cobra.Command {
 	cmd.AddCommand(newProjectUpdateCmd())
 	cmd.AddCommand(newProjectCompleteCmd())
 	cmd.AddCommand(newProjectCancelCmd())
+	cmd.AddCommand(newProjectIncompleteCmd())
+	cmd.AddCommand(newProjectDuplicateCmd())
 	cmd.AddCommand(newProjectDeleteCmd())
 
 	return cmd

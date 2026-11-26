@@ -243,6 +243,7 @@ func UpdateProject(id, authToken string, opts UpdateProjectOptions) *URLBuilder 
 	b.Set("area-id", opts.AreaID)
 	b.SetStatus(opts.Status)
 	b.SetBool("reveal", opts.Reveal)
+	b.SetBool("duplicate", opts.Duplicate)
 	return b
 }
 
@@ -259,6 +260,9 @@ type UpdateProjectOptions struct {
 	AreaID       string
 	Status       *Status
 	Reveal       bool
+	// Duplicate makes a copy (headings, todos and checklists included) and
+	// applies the other fields to the copy.
+	Duplicate bool
 }
 
 // AddProject builds a things:///add-project URL.

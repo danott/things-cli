@@ -23,6 +23,8 @@ type fakeThings struct {
 	// ignore makes it drop writes, as Things does with an unknown tag.
 	ignore  bool
 	queries []things.TodoQuery
+	// created holds projects made through the JSON command.
+	created map[string]*things.Project
 }
 
 func newFake(todos ...things.Todo) *fakeThings {
@@ -103,6 +105,33 @@ func (f *fakeThings) open(raw string) error {
 			t.CompletionDate = &at
 		}
 	case "/json":
+		var projects []struct {
+			Type       string `json:"type"`
+			Attributes struct {
+				Title string `json:"title"`
+				Items []struct {
+					Type       string `json:"type"`
+					Attributes struct {
+						Title string `json:"title"`
+					} `json:"attributes"`
+				} `json:"items"`
+			} `json:"attributes"`
+		}
+		if err := json.Unmarshal([]byte(q.Get("data")), &projects); err == nil && len(projects) > 0 && projects[0].Type == "project" {
+			p := &things.Project{ID: fmt.Sprintf("new-project-%d", len(f.created)), Name: projects[0].Attributes.Title, Status: things.StatusOpen}
+			for i, it := range projects[0].Attributes.Items {
+				if it.Type == "heading" {
+					p.Headings = append(p.Headings, things.Heading{ID: fmt.Sprint(i), Name: it.Attributes.Title})
+				} else {
+					p.Todos = append(p.Todos, things.Todo{ID: fmt.Sprint(i), Name: it.Attributes.Title})
+				}
+			}
+			if f.created == nil {
+				f.created = map[string]*things.Project{}
+			}
+			f.created[p.ID] = p
+			return nil
+		}
 		var cmds []struct {
 			ID         string `json:"id"`
 			Attributes struct {
@@ -274,7 +303,21 @@ func stopOf(t things.Todo) time.Time {
 
 // The fake knows one project, Work (p1), one area, Home (a1), and the tags
 // Ready, Work and Working; any other name is unknown.
+func (f *fakeThings) ProjectsTitled(title string) ([]string, error) {
+	var ids []string
+	for id, p := range f.created {
+		if p.Name == title {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (f *fakeThings) GetProject(s string) (*things.Project, error) {
+	if p, ok := f.created[s]; ok {
+		c := *p
+		return &c, nil
+	}
 	if s == "Work" || s == "p1" {
 		return &things.Project{ID: "p1", Name: "Work"}, nil
 	}
@@ -284,6 +327,9 @@ func (f *fakeThings) ProjectPage(s string) (*things.Project, error) {
 	p, err := f.GetProject(s)
 	if err != nil {
 		return nil, err
+	}
+	if _, ok := f.created[s]; ok {
+		return p, nil
 	}
 	p.Headings = []things.Heading{{ID: "h1", Name: "Later"}}
 	p.Todos = f.all()
@@ -376,7 +422,7 @@ func TestListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	want := "add_tag append_note cancel_todo change_tags complete_todo get_project get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
+	want := "add_tag append_note cancel_todo change_tags complete_todo create_project get_project get_todo list_areas list_logbook list_projects list_tags list_todos move_todo remove_tag schedule_todo write_todo"
 	slices.Sort(names)
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("tools = %s, want %s", got, want)
@@ -929,5 +975,20 @@ func TestGetProject(t *testing.T) {
 	}
 	if _, isErr := call(t, connect(t, f), "get_project", map[string]any{"id": "Nope"}); !isErr {
 		t.Error("unknown project should fail")
+	}
+}
+
+func TestCreateProject(t *testing.T) {
+	f := newFake()
+	doc := "---\ntags: Work\n---\n\n# Q2 Planning\n\nNotes.\n\n## Research\n\n- [ ] Market analysis\n  Look at three.\n"
+	text, isErr := call(t, connect(t, f), "create_project", map[string]any{"markdown": doc})
+	if isErr || !strings.Contains(text, "# Q2 Planning") || !strings.Contains(text, "## Research") || !strings.Contains(text, "- [ ] Market analysis") {
+		t.Errorf("create_project = %s", text)
+	}
+	if !strings.Contains(f.opened[0], "things:///json?data=") || strings.Contains(f.opened[0], "auth-token") {
+		t.Errorf("opened %v", f.opened)
+	}
+	if text, isErr := call(t, connect(t, f), "create_project", map[string]any{"markdown": "---\narea: Nowhere\n---\n\n# X\n"}); !isErr {
+		t.Errorf("unknown area: %s", text)
 	}
 }

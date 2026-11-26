@@ -306,6 +306,14 @@ things project show <title_or_id> --json
 things project show <title_or_id> --gui
 ```
 
+Add a project with headings and todos from a document in the same format `project show` prints (headings can only be made with a new project):
+
+```bash
+things project add --file plan.md
+things project incomplete <title_or_id>                  # reopen it
+things project duplicate <title_or_id> --title "Q3"      # copy it, headings and todos included
+```
+
 `project show` prints the project's page as Things shows it: frontmatter with progress (`27/34`, canceled to-dos counted), the notes, the open to-dos under their headings (empty headings too, in the GUI's order), and how many items are logged. Text and `--md` print the same page; `--json` adds `progress`, `loggedCount`, `headings` and `todos`. MCP `get_project` returns the same Markdown.
 
 ### Add
@@ -415,6 +423,7 @@ Example — create a project with headings and todos in one shot:
 |---|---|
 | `list_projects` / `list_areas` | Open projects; areas |
 | `list_todos(project \| area \| view, tag?, include_completed?)` | Todo summaries in Things' order; `tag` alone lists every todo with that tag |
+| `create_project(markdown)` | Creates a project with headings and todos from a document in `get_project`'s format, and answers with its page; the only way to make headings |
 | `get_project(id)` | A project's page as Markdown, as `project show` prints it: progress, notes, open todos under their headings, logged count |
 | `get_todo(id)` | One todo as a Markdown document, as `todo show` prints it |
 | `write_todo(markdown)` | Replaces the todo with the document's `id`, or creates one without an `id` |
